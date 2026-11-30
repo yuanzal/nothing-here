@@ -75,6 +75,15 @@ class WorkCommit:
     lunch_end: Optional[int] = None
 
 
+@dataclass(frozen=True)
+class LoafWatch:
+    """今日已显示卡片的可计秒数。last_open 是上次仍在显示时的当日秒；藏起则为 None。"""
+
+    day: str
+    loafed_seconds: int = 0
+    last_open: Optional[int] = None
+
+
 def parse_clock(text: str) -> Optional[int]:
     """「时:分」变成从本地零点起的分钟。对不上则返回 None。"""
     raw = text.strip()
@@ -138,27 +147,61 @@ def strip_text(
     settings: PaySettings,
     moment: datetime,
     per_eur: Optional[Mapping[str, Decimal]] = None,
+    loafed_seconds: Optional[int] = None,
 ) -> str:
     """薪条上的一行。午休期间是「休息中」，其余是「你已摸鱼」加三字码、符号和金额。"""
     if _resting(settings, moment):
         return "休息中"
-    amount = accrued(settings, moment)
+    amount = accrued(settings, moment, loafed_seconds)
     shown, currency = project(amount, settings.unit, settings.display, per_eur)
     return f"你已摸鱼 {currency}{SYMBOLS[currency]}{_format_amount(shown, currency)}"
 
 
-def accrued(settings: PaySettings, moment: datetime) -> Decimal:
-    """货币单位下的今日累计，不换算、不舍入。"""
+def accrued(
+    settings: PaySettings,
+    moment: datetime,
+    loafed_seconds: Optional[int] = None,
+) -> Decimal:
+    """货币单位下的今日累计，不换算、不舍入。
+
+    传入 loafed_seconds 时按卡片实际显示的可计秒数算；不传则按上班时钟走过的可计时间。
+    """
     total = _payable_seconds(settings)
     daily = daily_pay(settings)
     if total <= 0 or daily <= 0:
         return Decimal(0)
-    elapsed = min(_elapsed_payable(settings, moment), total)
+    if loafed_seconds is None:
+        elapsed = min(_elapsed_payable(settings, moment), total)
+    else:
+        elapsed = min(max(0, int(loafed_seconds)), total)
     if elapsed <= 0:
         return Decimal(0)
     if elapsed >= total:
         return daily
     return daily * Decimal(elapsed) / Decimal(total)
+
+
+def advance_watch(
+    watch: LoafWatch,
+    settings: PaySettings,
+    moment: datetime,
+    watching: bool,
+) -> LoafWatch:
+    """把上次采样到现在这段可计秒数记上。watching 为假时暂停，再显示不补藏起的那段。"""
+    day = moment.date().isoformat()
+    now = _second(moment)
+    loafed = watch.loafed_seconds
+    last = watch.last_open
+    if watch.day != day:
+        loafed = 0
+        last = None
+    if last is not None:
+        loafed += _payable_between(settings, last, now)
+    total = _payable_seconds(settings)
+    loafed = min(max(0, loafed), total) if total > 0 else 0
+    if watching:
+        return LoafWatch(day, loafed, now)
+    return LoafWatch(day, loafed, None)
 
 
 def project(
@@ -214,6 +257,7 @@ def month_accrued(
     settings: PaySettings,
     moment: datetime,
     closes: Mapping[str, Decimal],
+    loafed_seconds: Optional[int] = None,
 ) -> Decimal:
     today = moment.date().isoformat()
     prefix = moment.strftime("%Y-%m-")
@@ -221,7 +265,7 @@ def month_accrued(
     for day, amount in closes.items():
         if day.startswith(prefix) and day != today:
             total += amount
-    return total + accrued(settings, moment)
+    return total + accrued(settings, moment, loafed_seconds)
 
 
 def cn_workday(day: date) -> bool:
@@ -241,11 +285,15 @@ def remaining_workdays(moment: datetime) -> int:
     )
 
 
-def month_remaining(settings: PaySettings, moment: datetime) -> Decimal:
+def month_remaining(
+    settings: PaySettings,
+    moment: datetime,
+    loafed_seconds: Optional[int] = None,
+) -> Decimal:
     daily = daily_pay(settings)
     unfinished = Decimal(0)
     if cn_workday(moment.date()):
-        unfinished = daily - accrued(settings, moment)
+        unfinished = daily - accrued(settings, moment, loafed_seconds)
         if unfinished < 0:
             unfinished = Decimal(0)
     return unfinished + daily * remaining_workdays(moment)
@@ -419,10 +467,13 @@ def _payable_seconds(settings: PaySettings) -> int:
 
 
 def _elapsed_payable(settings: PaySettings, moment: datetime) -> int:
+    return _elapsed_at(settings, _second(moment))
+
+
+def _elapsed_at(settings: PaySettings, now: int) -> int:
     work = _work(settings)
     if work is None:
         return 0
-    now = _second(moment)
     start = work[0] * 60
     end = work[1] * 60
     if now <= start:
@@ -435,6 +486,12 @@ def _elapsed_payable(settings: PaySettings, moment: datetime) -> int:
         if cut > lunch_start:
             elapsed -= cut - lunch_start
     return max(0, elapsed)
+
+
+def _payable_between(settings: PaySettings, start: int, end: int) -> int:
+    if end <= start:
+        return 0
+    return max(0, _elapsed_at(settings, end) - _elapsed_at(settings, start))
 
 
 def _resting(settings: PaySettings, moment: datetime) -> bool:

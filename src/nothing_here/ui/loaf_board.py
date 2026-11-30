@@ -177,8 +177,9 @@ def board_payload(
     closes: Mapping[str, Decimal],
     theme: dict[str, str],
     per_eur: Optional[Mapping[str, Decimal]] = None,
+    loafed_seconds: Optional[int] = None,
 ) -> dict:
-    unit_today = accrued(settings, moment)
+    unit_today = accrued(settings, moment, loafed_seconds)
     daily = daily_pay(settings)
     left = daily - unit_today
     if left < 0:
@@ -230,10 +231,16 @@ def board_payload(
         "month_days": str(month_days(moment)),
         "elapsed": f"已过 { _plain(month_elapsed_days(settings, moment)) } 天",
         "month_acc": money_label(
-            month_accrued(settings, moment, closes), settings.unit, settings.display, per_eur
+            month_accrued(settings, moment, closes, loafed_seconds),
+            settings.unit,
+            settings.display,
+            per_eur,
         ),
         "month_left": money_label(
-            month_remaining(settings, moment), settings.unit, settings.display, per_eur
+            month_remaining(settings, moment, loafed_seconds),
+            settings.unit,
+            settings.display,
+            per_eur,
         ),
         "hours": f"{_plain(work_hours(settings))} 小时",
         "good": good,

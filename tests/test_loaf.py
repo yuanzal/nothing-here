@@ -7,7 +7,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from nothing_here.domain.loaf import (
+    LoafWatch,
     PaySettings,
+    advance_watch,
     buyable,
     commit_work_times,
     days_until_payday,
@@ -107,6 +109,34 @@ class AccrualTests(unittest.TestCase):
         self.assertEqual(strip_text(dong, _at(18, 0), dong_rates), "你已摸鱼 VND₫346667")
         native = _pay(unit="VND", display="VND", daily_amount=Decimal("25834000"))
         self.assertEqual(strip_text(native, _at(11, 0)), "你已摸鱼 VND₫5740889")
+
+    def test_hidden_card_time_is_not_loafed(self) -> None:
+        settings = _pay()
+        day = "2026-10-16"
+        shown = advance_watch(LoafWatch(day, 0, None), settings, _at(9, 0), True)
+        shown = advance_watch(shown, settings, _at(11, 0), True)
+        self.assertEqual(strip_text(settings, _at(11, 0), loafed_seconds=shown.loafed_seconds), "你已摸鱼 CNY￥22.22")
+        hidden = advance_watch(shown, settings, _at(11, 0), False)
+        hidden = advance_watch(hidden, settings, _at(13, 0), False)
+        resumed = advance_watch(hidden, settings, _at(13, 0), True)
+        resumed = advance_watch(resumed, settings, _at(14, 0), True)
+        # 09–11 显示两小时，11–13 藏起不计，13–14 再计一小时：3/9
+        self.assertEqual(
+            strip_text(settings, _at(14, 0), loafed_seconds=resumed.loafed_seconds),
+            "你已摸鱼 CNY￥33.33",
+        )
+
+    def test_new_day_does_not_keep_yesterday_seconds(self) -> None:
+        settings = _pay()
+        yesterday = LoafWatch("2026-10-15", 8 * 3600, 18 * 3600)
+        today = advance_watch(yesterday, settings, _at(10, 0), True)
+        self.assertEqual(today.day, "2026-10-16")
+        self.assertEqual(today.loafed_seconds, 0)
+        later = advance_watch(today, settings, _at(11, 0), True)
+        self.assertEqual(
+            strip_text(settings, _at(11, 0), loafed_seconds=later.loafed_seconds),
+            "你已摸鱼 CNY￥11.11",
+        )
 
     def test_clock_and_amount_parsing(self) -> None:
         self.assertEqual(parse_clock("09:00"), 9 * 60)
@@ -222,6 +252,8 @@ class LoafStoreTests(unittest.TestCase):
                     lunch_start=12 * 60,
                     lunch_end=13 * 60,
                     origin=(3, 4),
+                    loafed_day="2026-10-16",
+                    loafed_seconds=7200,
                 )
             )
             store.save_fx("2026-10-16", {"USD": "1.1", "CNY": "7.5"})
@@ -234,6 +266,8 @@ class LoafStoreTests(unittest.TestCase):
             self.assertEqual(loaf.display, "EUR")
             self.assertEqual(loaf.origin, (3, 4))
             self.assertIsNone(loaf.payday)
+            self.assertEqual(loaf.loafed_day, "2026-10-16")
+            self.assertEqual(loaf.loafed_seconds, 7200)
             self.assertEqual(again.load_fx(), ("2026-10-16", {"USD": "1.1", "CNY": "7.5"}))
             again.save_fx("2026-10-17", None)
             self.assertEqual(again.load_fx(), ("2026-10-17", {"USD": "1.1", "CNY": "7.5"}))

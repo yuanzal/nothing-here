@@ -18,8 +18,10 @@ from nothing_here.desktop.host import DesktopHost, layer_matches
 from nothing_here.domain.formats import SUPPORTED_SUFFIXES, dialog_filter, extract_book_text
 from nothing_here.domain.loaf import (
     Good,
+    LoafWatch,
     PaySettings,
     accrued,
+    advance_watch,
     commit_work_times,
     format_clock,
     needs_rates,
@@ -154,6 +156,7 @@ class App(QObject):
             self._load_open_book(self._current_book)
         loaf = self._store.load_loaf()
         self._pay = _pay_from(loaf)
+        self._loaf_watch = _watch_from(loaf, date.today().isoformat())
         self._loaf_hidden = loaf.hidden
         self._loaf_origin = loaf.origin
         self._board_rect = loaf.board
@@ -245,6 +248,7 @@ class App(QObject):
     def start(self) -> None:
         if not self._hidden:
             self.show_cards()
+        self._sync_loaf_watch()
         self._apply_loaf()
         self._ensure_rates()
         self._loaf_timer.start()
@@ -283,6 +287,7 @@ class App(QObject):
             return
         self._view = ViewState.VISIBLE
         self._tray.set_card_hidden(False)
+        self._sync_loaf_watch()
         self._persist()
 
     def hide_cards(self) -> None:
@@ -297,6 +302,7 @@ class App(QObject):
         self._view = ViewState.HIDDEN
         self._hidden = True
         self._face = Face.FRONT
+        self._sync_loaf_watch()
         self._wake_loaf()
         self._persist()
 
@@ -382,6 +388,7 @@ class App(QObject):
             self._suppressed = False
             if not self._hidden:
                 self.show_cards()
+            self._sync_loaf_watch()
             self._apply_loaf()
             if self._board_held:
                 self.open_loaf_board()
@@ -398,6 +405,7 @@ class App(QObject):
             self._conceal_card()
             self._view = ViewState.HIDDEN
             self._face = Face.FRONT
+        self._sync_loaf_watch()
         self._conceal_loaf()
         self._board_held = board_on
         if board_on and self._board is not None:
@@ -807,6 +815,7 @@ class App(QObject):
                 self._day_closes,
                 board_theme(self._style_preset, self._text_color, self._button_preset),
                 self._fx_rates,
+                self._loaf_watch.loafed_seconds,
             )
         )
 
@@ -1174,8 +1183,9 @@ class App(QObject):
 
     def _tick_loaf(self) -> None:
         now = datetime.now()
+        self._sync_loaf_watch(now)
         today = now.date().isoformat()
-        amount = accrued(self._pay, now)
+        amount = accrued(self._pay, now, self._loaf_watch.loafed_seconds)
         if self._day_closes.get(today) != amount:
             self._day_closes[today] = amount
             self._store.save_day_close(today, amount)
@@ -1211,7 +1221,23 @@ class App(QObject):
         return (work.left() + 24, work.top() + 24)
 
     def _loaf_line(self) -> str:
-        return strip_text(self._pay, datetime.now(), self._fx_rates)
+        now = datetime.now()
+        return strip_text(self._pay, now, self._fx_rates, self._loaf_watch.loafed_seconds)
+
+    def _cards_watching(self) -> bool:
+        return self._view is ViewState.VISIBLE
+
+    def _sync_loaf_watch(self, moment: Optional[datetime] = None) -> None:
+        now = moment or datetime.now()
+        previous = self._loaf_watch
+        self._loaf_watch = advance_watch(
+            self._loaf_watch, self._pay, now, self._cards_watching()
+        )
+        if (
+            self._loaf_watch.day != previous.day
+            or self._loaf_watch.loafed_seconds != previous.loafed_seconds
+        ):
+            self._persist_loaf()
 
     def _ensure_rates(self) -> None:
         if self._closing or self._pay.display == self._pay.unit:
@@ -1306,6 +1332,8 @@ class App(QObject):
                 origin=self._loaf_origin,
                 payday=self._pay.payday,
                 board=self._board_rect,
+                loafed_day=self._loaf_watch.day,
+                loafed_seconds=self._loaf_watch.loafed_seconds,
             )
         )
 
@@ -1388,6 +1416,7 @@ class App(QObject):
 
     def _teardown(self) -> None:
         self._closing = True
+        self._sync_loaf_watch()
         self._take_pending_slay()
         self._persist()
         self._hotkey.stop()
@@ -1580,6 +1609,12 @@ def _clock_text(minute: Optional[int]) -> str:
     if minute is None:
         return ""
     return format_clock(minute)
+
+
+def _watch_from(record: LoafRecord, today: str) -> LoafWatch:
+    if record.loafed_day != today:
+        return LoafWatch(today, 0, None)
+    return LoafWatch(today, record.loafed_seconds, None)
 
 
 def _pay_from(record: LoafRecord) -> PaySettings:

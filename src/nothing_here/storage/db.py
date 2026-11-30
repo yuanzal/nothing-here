@@ -72,6 +72,8 @@ class LoafRecord:
     look: str = "plain"
     payday: Optional[int] = None
     board: Optional[tuple[int, int, int, int]] = None
+    loafed_day: str = ""
+    loafed_seconds: int = 0
 
 
 @dataclass(frozen=True)
@@ -178,7 +180,9 @@ class Store:
                 board_x INTEGER,
                 board_y INTEGER,
                 board_w INTEGER,
-                board_h INTEGER
+                board_h INTEGER,
+                loafed_day TEXT NOT NULL DEFAULT '',
+                loafed_seconds INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS loaf_good (
@@ -279,6 +283,8 @@ class Store:
             ("board_y", "INTEGER"),
             ("board_w", "INTEGER"),
             ("board_h", "INTEGER"),
+            ("loafed_day", "TEXT NOT NULL DEFAULT ''"),
+            ("loafed_seconds", "INTEGER NOT NULL DEFAULT 0"),
         )
         for name, decl in loaf_adds:
             if loaf_cols and name not in loaf_cols:
@@ -592,7 +598,7 @@ class Store:
             """
             SELECT hidden, pay_mode, daily_amount, monthly_amount, unit, display,
                    work_start, work_end, lunch_start, lunch_end, x, y, look,
-                   payday, board_x, board_y, board_w, board_h
+                   payday, board_x, board_y, board_w, board_h, loafed_day, loafed_seconds
             FROM loaf_state WHERE id = 1
             """
         ).fetchone()
@@ -617,6 +623,8 @@ class Store:
             board_y,
             board_w,
             board_h,
+            loafed_day,
+            loafed_seconds,
         ) = row
         mode = str(pay_mode or "daily")
         if mode not in ("daily", "monthly"):
@@ -636,6 +644,8 @@ class Store:
             look=_skin_id(look),
             payday=_payday(payday),
             board=_board_rect(board_x, board_y, board_w, board_h),
+            loafed_day=str(loafed_day or ""),
+            loafed_seconds=max(0, int(loafed_seconds or 0)),
         )
 
     def save_loaf(self, record: LoafRecord) -> None:
@@ -647,9 +657,9 @@ class Store:
             INSERT INTO loaf_state(
                 id, hidden, pay_mode, daily_amount, monthly_amount, unit, display,
                 work_start, work_end, lunch_start, lunch_end, x, y, look, payday,
-                board_x, board_y, board_w, board_h
+                board_x, board_y, board_w, board_h, loafed_day, loafed_seconds
             )
-            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 hidden = excluded.hidden,
                 pay_mode = excluded.pay_mode,
@@ -668,7 +678,9 @@ class Store:
                 board_x = excluded.board_x,
                 board_y = excluded.board_y,
                 board_w = excluded.board_w,
-                board_h = excluded.board_h
+                board_h = excluded.board_h,
+                loafed_day = excluded.loafed_day,
+                loafed_seconds = excluded.loafed_seconds
             """,
             (
                 1 if record.hidden else 0,
@@ -689,6 +701,8 @@ class Store:
                 None if board is None else board[1],
                 None if board is None else board[2],
                 None if board is None else board[3],
+                str(record.loafed_day or ""),
+                max(0, int(record.loafed_seconds or 0)),
             ),
         )
         self._conn.commit()
