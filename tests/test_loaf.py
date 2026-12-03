@@ -17,6 +17,7 @@ from nothing_here.domain.loaf import (
     cn_workday,
     format_duration,
     month_accrued,
+    month_bars,
     month_remaining,
     month_span_pay,
     month_span_seconds,
@@ -225,6 +226,24 @@ class BoardMathTests(unittest.TestCase):
             Decimal("20") + Decimal(100) * Decimal(90 * 60) / Decimal(9 * 3600),
         )
         self.assertEqual(format_duration(0), "0秒")
+
+    def test_month_bars_keep_today_live_and_leave_later_days_empty(self) -> None:
+        moment = datetime(2026, 10, 22, 11, 0)
+        closes = {"2026-10-01": Decimal("100"), "2026-10-22": Decimal("1")}
+        loaf = {"2026-10-01": Decimal("20"), "2026-10-22": Decimal("9")}
+        bars = month_bars(moment, Decimal("100"), Decimal("22.22"), Decimal("5"), closes, loaf)
+        self.assertEqual(len(bars), 31)
+        self.assertEqual(bars[0]["work"], 1.0)
+        self.assertAlmostEqual(bars[0]["loaf"], 0.2)
+        self.assertFalse(bars[0]["future"])
+        self.assertEqual(bars[1]["work"], 0.0)
+        self.assertTrue(bars[21]["today"])
+        self.assertAlmostEqual(bars[21]["work"], 0.2222)
+        self.assertAlmostEqual(bars[21]["loaf"], 0.05)
+        self.assertTrue(bars[22]["future"])
+        self.assertEqual(bars[22]["work"], 0.0)
+        blank = month_bars(moment, Decimal(0), Decimal("22.22"), Decimal("5"), closes, loaf)
+        self.assertEqual(blank[0]["work"], 0.0)
         self.assertEqual(format_duration(45), "45秒")
         self.assertEqual(format_duration(125), "2分05秒")
         self.assertEqual(format_duration(3723), "1小时02分03秒")

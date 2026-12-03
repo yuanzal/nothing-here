@@ -6,57 +6,89 @@
 <style>
   :root {
     --bg: #ffffff;
-    --fg: #1c1c1c;
-    --muted: #666666;
-    --card: #f4f4f6;
-    --line: #e4e4e8;
-    --accent: #1c1c1c;
+    --fg: #111111;
+    --muted: #111111;
+    --card: #ffffff;
+    --line: #111111;
+    --accent: #e10600;
   }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
     background: var(--bg); color: var(--fg);
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-family: "Helvetica Neue", Helvetica, Arial, "Microsoft YaHei", sans-serif;
     font-size: 14px;
+    font-variant-numeric: tabular-nums;
   }
-  body { padding: 20px 24px 32px; }
-  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
-  .sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
-  .countdown {
-    background: var(--card); border-radius: 16px; padding: 22px 16px 18px;
-    text-align: center; margin-bottom: 16px;
+  body { padding: 28px 32px 40px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.18em; }
+  .mast {
+    display: grid; grid-template-columns: 28px 1fr auto; align-items: baseline; gap: 12px;
+    border-bottom: 2px solid var(--fg); padding-bottom: 8px;
   }
-  .countdown .label { color: var(--muted); font-size: 12px; }
-  .digits { display: flex; justify-content: center; gap: 10px; margin: 10px 0 8px;
-    font-variant-numeric: tabular-nums; font-size: 42px; font-weight: 700; letter-spacing: 2px; }
-  .digits span.sep { opacity: .45; }
-  .units { display: flex; justify-content: center; gap: 38px; color: var(--muted); font-size: 11px; }
-  .bar { height: 6px; background: var(--line); border-radius: 99px; margin: 14px auto 0; max-width: 280px; overflow: hidden; }
-  .bar > i { display: block; height: 100%; background: var(--fg); width: 0; }
-  .phase { margin-top: 8px; font-size: 12px; color: var(--muted); }
-  .row { display: grid; grid-template-columns: 1.15fr .85fr; gap: 14px; margin-bottom: 14px; }
-  .card { background: var(--card); border-radius: 14px; padding: 16px; }
-  .k { color: var(--muted); font-size: 12px; }
-  .v { font-size: 32px; font-weight: 700; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .cell { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
-  .cell .v { font-size: 18px; margin: 4px 0 0; }
-  .goods .v { font-size: 40px; text-align: center; }
-  .goods .unit { font-size: 14px; font-weight: 500; }
-  .mini { height: 4px; background: var(--line); border-radius: 99px; margin: 10px 0; overflow: hidden; }
-  .mini > i { display: block; height: 100%; background: var(--fg); }
+  .no { color: var(--accent); font-weight: 700; font-size: 13px; }
+  .sub { margin: 8px 0 0; font-size: 12px; letter-spacing: 0.04em; }
+  .hero {
+    display: grid; grid-template-columns: 1.4fr 0.7fr; gap: 28px; align-items: end;
+    padding: 20px 0 14px; border-bottom: 1px solid var(--fg);
+  }
+  .kicker { font-size: 12px; letter-spacing: 0.14em; }
+  .clock {
+    margin: 6px 0 0; font-size: 76px; line-height: 0.86; font-weight: 700; letter-spacing: -0.045em;
+  }
+  .clock .sep { font-weight: 500; }
+  .rule { position: relative; height: 14px; margin-top: 12px; }
+  .rule b { position: absolute; left: 0; right: 0; top: 6px; height: 1px; background: var(--fg); }
+  .rule i { position: absolute; left: 0; top: 2px; height: 10px; width: 0; background: var(--fg); }
+  .pct { font-size: 64px; font-weight: 700; letter-spacing: -0.04em; line-height: 0.9; }
+  .pct span { font-size: 22px; letter-spacing: 0; }
+  .sec { padding-top: 18px; }
+  .sec-h {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-bottom: 1px solid var(--fg); padding-bottom: 6px; margin-bottom: 12px;
+  }
+  .sec-h strong { font-size: 13px; letter-spacing: 0.14em; font-weight: 700; }
+  .money-row { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px; }
+  .yuan { font-size: 64px; line-height: 0.88; font-weight: 700; letter-spacing: -0.04em; }
+  .stack { display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 13px; padding-bottom: 4px; }
+  .stack b { font-weight: 700; text-align: right; }
+  .hbars { margin-top: 16px; display: grid; gap: 10px; }
+  .hbar { display: grid; grid-template-columns: 88px 1fr 120px; gap: 12px; align-items: center; }
+  .hbar .lab { font-size: 12px; letter-spacing: 0.08em; }
+  .plot { position: relative; height: 18px; }
+  .plot b { position: absolute; left: 0; right: 0; top: 8px; height: 1px; background: var(--fg); }
+  .plot i { position: absolute; left: 0; top: 2px; height: 14px; width: 0; background: var(--fg); }
+  .plot i.loaf { background: var(--accent); }
+  .hbar .num { font-size: 14px; font-weight: 700; text-align: right; }
   .compare {
-    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
-    margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--fg); font-size: 13px;
   }
-  .compare .num { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
-  .foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 18px; }
-  .foot .card .v { font-size: 28px; }
-  .foot .dur { font-size: 22px; line-height: 1.25; }
-  form.card label { display: block; color: var(--muted); font-size: 12px; margin: 8px 0 4px; }
+  .compare .num { font-weight: 700; }
+  .chart-cap { margin-top: 8px; font-size: 12px; letter-spacing: 0.03em; }
+  .swatch { display: inline-block; width: 10px; height: 10px; background: var(--fg); margin: 0 4px 0 8px; vertical-align: -1px; }
+  .swatch.red { background: var(--accent); }
+  svg.month { width: 100%; height: auto; display: block; }
+  .good-line { margin-top: 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: end; }
+  .good-line .count { font-size: 42px; font-weight: 700; letter-spacing: -0.04em; line-height: 0.9; }
+  .good-line .unit { font-size: 16px; font-weight: 700; margin-left: 6px; }
+  .good-line .rule { grid-column: 1 / -1; }
+  .good-line .chart-cap { grid-column: 1 / -1; margin-top: 0; }
+  .index {
+    margin-top: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 2px solid var(--fg); border-bottom: 2px solid var(--fg);
+  }
+  .index div { padding: 10px 12px 12px 0; border-right: 1px solid var(--fg); min-width: 0; }
+  .index div:nth-child(3n) { border-right: 0; }
+  .index .k { display: block; font-size: 11px; letter-spacing: 0.12em; margin-bottom: 4px; }
+  .index .v { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
+  .index .s { display: block; margin-top: 2px; font-size: 12px; }
+  .panel { margin-top: 18px; border-top: 2px solid var(--fg); padding-top: 12px; }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  label { display: block; font-size: 12px; letter-spacing: 0.08em; margin: 8px 0 4px; }
   input, select {
-    width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
-    border-radius: 8px; padding: 8px 10px; font: inherit;
+    width: 100%; background: transparent; color: var(--fg); border: 1px solid var(--fg);
+    border-radius: 0; padding: 8px 10px; font: inherit;
   }
   .fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
   .good-row {
@@ -64,53 +96,75 @@
     margin-top: 8px;
   }
   button {
-    background: var(--fg); color: var(--bg); border: 0; border-radius: 8px;
+    background: var(--fg); color: var(--bg); border: 1px solid var(--fg); border-radius: 0;
     padding: 8px 12px; cursor: pointer; font: inherit;
   }
-  button.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
-  button.danger { background: transparent; color: var(--fg); border: 1px solid var(--line); width: 100%; margin-top: 12px; }
-  .head { display: flex; justify-content: space-between; align-items: center; }
+  button.ghost, button.danger { background: transparent; color: var(--fg); }
+  button.danger { width: 100%; margin-top: 12px; }
 </style>
 </head>
 <body>
-  <h1>摸鱼看板</h1>
+  <header class="mast">
+    <span class="no">01</span>
+    <h1>摸鱼看板</h1>
+    <span id="phase">今日进度 0%</span>
+  </header>
   <div class="sub">今日累计按上班时钟现算 · 摸鱼时长只计卡片开着的时候</div>
-  <div class="countdown">
-    <div class="label" id="cd-label">距离今天下班还有</div>
-    <div class="digits"><b id="h">00</b><span class="sep">:</span><b id="m">00</b><span class="sep">:</span><b id="s">00</b></div>
-    <div class="units"><span>时</span><span>分</span><span>秒</span></div>
-    <div class="bar"><i id="bar"></i></div>
-    <div class="phase" id="phase">今日进度 0%</div>
-  </div>
-  <div class="row">
-    <div class="card">
-      <div class="k">今日累计</div>
-      <div class="v" id="today">—</div>
-      <div class="grid">
-        <div class="cell"><div class="k">再坚持即可下班</div><div class="v" id="left-today">—</div></div>
-        <div class="cell"><div class="k">今日满额</div><div class="v" id="full-today">—</div></div>
-        <div class="cell"><div class="k">每分钟</div><div class="v" id="per-min">—</div></div>
-        <div class="cell"><div class="k">每秒</div><div class="v" id="per-sec">—</div></div>
+  <section class="hero">
+    <div>
+      <div class="kicker" id="cd-label">距离今天下班还有</div>
+      <div class="clock"><b id="h">00</b><span class="sep">:</span><b id="m">00</b><span class="sep">:</span><b id="s">00</b></div>
+      <div class="rule" aria-hidden="true"><b></b><i id="bar"></i></div>
+    </div>
+    <div>
+      <div class="kicker">今日进度</div>
+      <div class="pct" id="pct">0<span>%</span></div>
+    </div>
+  </section>
+  <section class="sec">
+    <div class="sec-h"><strong><span class="no">02</span>　今日两套计时</strong><span>同一日薪，两种走法</span></div>
+    <div class="money-row">
+      <div>
+        <div class="kicker">上班时钟 · 今日累计</div>
+        <div class="yuan" id="today">—</div>
       </div>
-      <div class="compare"><span class="k">已摸鱼时长</span><span class="num" id="loaf-today">—</span></div>
+      <div class="stack">
+        <span>再坚持即可下班</span><b id="left-today">—</b>
+        <span>今日满额</span><b id="full-today">—</b>
+        <span>每分钟</span><b id="per-min">—</b>
+        <span>每秒</span><b id="per-sec">—</b>
+      </div>
     </div>
-    <div class="card goods" id="goods-card">
-      <div class="head"><div class="k" id="good-name">实物</div><div class="k" id="good-price"></div></div>
-      <div class="v"><span id="buyable">—</span> <span class="unit" id="good-unit"></span></div>
-      <div class="mini"><i id="good-bar"></i></div>
-      <div class="k" id="good-hint">没有实物时这里空着</div>
+    <div class="hbars">
+      <div class="hbar"><span class="lab">上班时钟</span><span class="plot"><b></b><i id="work-bar"></i></span><span class="num" id="work-num">—</span></div>
+      <div class="hbar"><span class="lab">摸鱼时长</span><span class="plot"><b></b><i id="loaf-bar" class="loaf"></i></span><span class="num" id="loaf-num">—</span></div>
     </div>
-  </div>
-  <div class="foot">
-    <div class="card"><div class="k">距下次发薪</div><div class="v" id="payday-in">—</div><div class="k" id="payday-sub"></div></div>
-    <div class="card"><div class="k">本月天数</div><div class="v" id="month-days">—</div><div class="k" id="elapsed"></div></div>
-    <div class="card"><div class="k">每日工作时长</div><div class="v" id="hours">—</div></div>
-    <div class="card"><div class="k">本月已累计</div><div class="v" id="month-acc">—</div></div>
-    <div class="card"><div class="k">本月摸鱼时长</div><div class="v dur" id="month-loaf">—</div><div class="k" id="month-loaf-pay"></div></div>
-    <div class="card"><div class="k">本月待累计</div><div class="v" id="month-left">—</div></div>
-  </div>
-  <form class="card" id="pay-form">
-    <div class="head"><strong>工作状态</strong><span class="k">改完即保存</span></div>
+    <div class="compare"><span class="kicker">已摸鱼时长</span><span class="num" id="loaf-today">—</span></div>
+  </section>
+  <section class="sec">
+    <div class="sec-h"><strong><span class="no">03</span>　本月按日</strong><span>满格是当前日薪</span></div>
+    <svg class="month" id="month-chart" role="img" aria-label="本月每日上班时钟与摸鱼时长"></svg>
+    <div class="chart-cap"><i class="swatch"></i>上班时钟<i class="swatch red"></i>摸鱼时长 · 满格是当前日薪，空位是还没到的日子</div>
+    <div class="good-line" id="goods-card">
+      <div>
+        <div class="kicker" id="good-name">实物</div>
+        <div class="count"><span id="buyable">—</span><span class="unit" id="good-unit"></span></div>
+      </div>
+      <div class="kicker" id="good-price"></div>
+      <div class="rule"><b></b><i id="good-bar"></i></div>
+      <div class="chart-cap" id="good-hint">没有实物时这里空着</div>
+    </div>
+    <div class="index">
+      <div><span class="k">距下次发薪</span><span class="v" id="payday-in">—</span><span class="s" id="payday-sub"></span></div>
+      <div><span class="k">本月天数</span><span class="v" id="month-days">—</span><span class="s" id="month-elapsed"></span></div>
+      <div><span class="k">每日工作时长</span><span class="v" id="hours-foot">—</span></div>
+      <div><span class="k">本月已累计</span><span class="v" id="month-acc">—</span><span class="s">上班时钟</span></div>
+      <div><span class="k">本月摸鱼时长</span><span class="v" id="month-loaf">—</span><span class="s" id="month-loaf-pay"></span></div>
+      <div><span class="k">本月待累计</span><span class="v" id="month-left">—</span></div>
+    </div>
+  </section>
+  <form class="panel" id="pay-form">
+    <div class="head"><strong><span class="no">04</span>　工作状态</strong><span class="kicker">改完即保存</span></div>
     <div class="fields">
       <div><label>收入方式</label>
         <select name="pay_mode"><option value="daily">按日薪</option><option value="monthly">按月薪</option></select></div>
@@ -124,8 +178,8 @@
       <div><label>发薪日（1–31，可空）</label><input name="payday" inputmode="numeric"></div>
     </div>
   </form>
-  <div class="card" style="margin-top:14px">
-    <div class="head"><strong>实物</strong><button type="button" id="add-good">添加</button></div>
+  <div class="panel">
+    <div class="head"><strong><span class="no">05</span>　实物</strong><button type="button" id="add-good">添加</button></div>
     <div id="goods-list"></div>
     <button type="button" class="danger" id="clear">清除摸鱼记录</button>
   </div>
@@ -145,6 +199,42 @@
     r.setProperty("--muted", t.muted);
     r.setProperty("--card", t.card);
     r.setProperty("--line", t.line);
+    if (t.accent) r.setProperty("--accent", t.accent);
+  }
+  function drawMonth(days) {
+    const svg = $("month-chart");
+    const style = getComputedStyle(document.documentElement);
+    const ink = style.getPropertyValue("--fg").trim() || "#111111";
+    const red = style.getPropertyValue("--accent").trim() || "#E10600";
+    const rows = days || [];
+    const n = Math.max(rows.length, 1);
+    const w = 640;
+    const h = 176;
+    const padL = 4;
+    const padR = 4;
+    const padT = 8;
+    const padB = 18;
+    const innerW = w - padL - padR;
+    const innerH = h - padT - padB;
+    const slot = innerW / n;
+    const base = padT + innerH;
+    let body = `<line x1="${padL}" y1="${base}" x2="${w - padR}" y2="${base}" stroke="${ink}" stroke-width="1"/>`;
+    rows.forEach((row) => {
+      const x = padL + (row.day - 1) * slot;
+      if (!row.future) {
+        const col = slot * 0.62;
+        const bx = x + (slot - col) / 2;
+        const workH = Math.max(0, Math.min(1, row.work)) * innerH;
+        const loafH = Math.max(0, Math.min(1, row.loaf)) * innerH;
+        if (workH > 0.5) body += `<rect x="${bx}" y="${base - workH}" width="${col}" height="${workH}" fill="${ink}"/>`;
+        if (loafH > 0.5) body += `<rect x="${bx}" y="${base - loafH}" width="${col * 0.42}" height="${loafH}" fill="${red}"/>`;
+      }
+      if (row.day === 1 || row.today || row.day === n || row.day % 7 === 0) {
+        body += `<text x="${x + slot / 2}" y="${h - 4}" text-anchor="middle" font-size="10" fill="${row.today ? red : ink}">${row.day}</text>`;
+      }
+    });
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.innerHTML = body;
   }
   function apply(data) {
     applying = true;
@@ -154,9 +244,14 @@
     $("m").textContent = pad(d.m);
     $("s").textContent = pad(d.s);
     $("bar").style.width = (data.progress * 100) + "%";
+    $("pct").innerHTML = Math.round(data.progress * 100) + "<span>%</span>";
     $("phase").textContent = data.phase_text;
     $("cd-label").textContent = data.countdown_label;
     $("today").textContent = data.today;
+    $("work-num").textContent = data.today;
+    $("work-bar").style.width = Math.max(0, Math.min(100, (data.today_work || 0) * 100)) + "%";
+    $("loaf-num").textContent = data.loaf_pay || "";
+    $("loaf-bar").style.width = Math.max(0, Math.min(100, (data.today_loaf || 0) * 100)) + "%";
     $("loaf-today").textContent = data.loaf_today;
     $("left-today").textContent = data.left_today;
     $("full-today").textContent = data.full_today;
@@ -165,12 +260,13 @@
     $("payday-in").textContent = data.payday_in;
     $("payday-sub").textContent = data.payday_sub;
     $("month-days").textContent = data.month_days;
-    $("elapsed").textContent = data.elapsed;
+    $("month-elapsed").textContent = data.elapsed;
     $("month-acc").textContent = data.month_acc;
     $("month-loaf").textContent = data.month_loaf;
     $("month-loaf-pay").textContent = data.month_loaf_pay;
     $("month-left").textContent = data.month_left;
-    $("hours").textContent = data.hours;
+    $("hours-foot").textContent = data.hours;
+    drawMonth(data.days || []);
     if (data.good) {
       $("good-name").textContent = data.good.name;
       $("good-price").textContent = data.good.price;

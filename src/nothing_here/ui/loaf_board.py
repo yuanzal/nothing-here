@@ -28,6 +28,7 @@ from nothing_here.domain.loaf import (
     minutes_for_price,
     money_label,
     month_accrued,
+    month_bars,
     month_days,
     month_elapsed_days,
     month_remaining,
@@ -152,24 +153,18 @@ class LoafBoard(QMainWindow):
 
 
 def board_theme(preset: str, text_color: Optional[str], button_preset: str) -> dict[str, str]:
+    """海报网格的纸色和油墨。浅色白底，深色黑底；自定义时油墨换成选定的文字色。"""
     dark = preset == "dark" or (preset == "custom" and button_preset == "dark")
-    fg = "#F5F5F5" if dark else "#1C1C1C"
+    fg = "#F4F4F4" if dark else "#111111"
     if preset == "custom" and text_color:
         fg = text_color
-    if dark:
-        return {
-            "bg": "#111111",
-            "fg": fg,
-            "muted": "#A3A3A3",
-            "card": "#1C1C1C",
-            "line": "#2A2A2A",
-        }
     return {
-        "bg": "#FFFFFF",
+        "bg": "#101010" if dark else "#FFFFFF",
         "fg": fg,
-        "muted": "#666666",
-        "card": "#F4F4F6",
-        "line": "#E4E4E8",
+        "muted": fg,
+        "card": "#101010" if dark else "#FFFFFF",
+        "line": fg,
+        "accent": "#FF3B30" if dark else "#E10600",
     }
 
 
@@ -191,6 +186,8 @@ def board_payload(
     loaf_pay = accrued(settings, moment, shown_seconds)
     loaf_month_seconds = month_span_seconds(moment, span_seconds, shown_seconds)
     loaf_month_pay = month_span_pay(settings, moment, span_amounts, shown_seconds)
+    bars = month_bars(moment, daily_pay(settings), unit_today, loaf_pay, closes, span_amounts)
+    today_bar = next((item for item in bars if item["today"]), None)
     daily = daily_pay(settings)
     left = daily - unit_today
     if left < 0:
@@ -237,6 +234,10 @@ def board_payload(
             f"{format_duration(shown_seconds)} · "
             f"{money_label(loaf_pay, settings.unit, settings.display, per_eur)}"
         ),
+        "loaf_pay": money_label(loaf_pay, settings.unit, settings.display, per_eur),
+        "today_work": 0.0 if today_bar is None else today_bar["work"],
+        "today_loaf": 0.0 if today_bar is None else today_bar["loaf"],
+        "days": list(bars),
         "left_today": money_label(left, settings.unit, settings.display, per_eur),
         "full_today": money_label(daily, settings.unit, settings.display, per_eur),
         "per_min": money_label(per_minute(settings), settings.unit, settings.display, per_eur),

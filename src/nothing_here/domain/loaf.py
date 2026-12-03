@@ -297,6 +297,41 @@ def month_span_seconds(
     return total + max(0, int(today_seconds))
 
 
+def month_bars(
+    moment: datetime,
+    daily: Decimal,
+    today_work: Decimal,
+    today_loaf: Decimal,
+    closes: Mapping[str, Decimal],
+    loaf_amounts: Mapping[str, Decimal],
+) -> tuple[dict[str, object], ...]:
+    """本月每一天的柱高，按当前日薪折成比例。今天用现算，之后的日子是空的。"""
+    today = moment.date()
+    prefix = today.strftime("%Y-%m-")
+    rows: list[dict[str, object]] = []
+    for day in range(1, month_days(moment) + 1):
+        current = date(today.year, today.month, day)
+        future = current > today
+        if future:
+            work, loaf = Decimal(0), Decimal(0)
+        elif current == today:
+            work, loaf = today_work, today_loaf
+        else:
+            key = f"{prefix}{day:02d}"
+            work = closes.get(key, Decimal(0))
+            loaf = loaf_amounts.get(key, Decimal(0))
+        rows.append(
+            {
+                "day": day,
+                "work": _fraction(work, daily),
+                "loaf": _fraction(loaf, daily),
+                "future": future,
+                "today": current == today,
+            }
+        )
+    return tuple(rows)
+
+
 def month_span_pay(
     settings: PaySettings,
     moment: datetime,
@@ -584,6 +619,12 @@ def _format_amount(amount: Decimal, currency: str) -> str:
     if currency in ZERO_DECIMAL:
         return str(int(rounded))
     return f"{rounded:.2f}"
+
+
+def _fraction(amount: Decimal, daily: Decimal) -> float:
+    if daily <= 0 or amount <= 0:
+        return 0.0
+    return float(amount / daily)
 
 
 def _second(moment: datetime) -> int:
