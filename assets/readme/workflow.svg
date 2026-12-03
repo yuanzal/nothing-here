@@ -45,7 +45,7 @@
 
       <g id="loaf-strip" transform="translate(840, 40)">
         <text x="0" y="0" fill="#6F675E" font-size="18" letter-spacing="1.6">薪条</text>
-        <text x="0" y="108" font-size="22">你已摸鱼</text>
+        <text x="0" y="108" font-size="22">你已工作</text>
         <text x="0" y="144" font-size="28" font-weight="700">CNY￥22.22</text>
         <text x="0" y="250" fill="#6F675E" font-size="18">不是第三张卡</text>
       </g>

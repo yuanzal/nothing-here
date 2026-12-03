@@ -196,7 +196,9 @@ class Store:
 
             CREATE TABLE IF NOT EXISTS loaf_day (
                 day TEXT PRIMARY KEY,
-                amount TEXT NOT NULL
+                amount TEXT NOT NULL,
+                loaf_seconds INTEGER NOT NULL DEFAULT 0,
+                loaf_amount TEXT NOT NULL DEFAULT '0'
             );
 
             CREATE TABLE IF NOT EXISTS ui_skin (
@@ -290,6 +292,15 @@ class Store:
             if loaf_cols and name not in loaf_cols:
                 self._conn.execute(f"ALTER TABLE loaf_state ADD COLUMN {name} {decl}")
                 loaf_cols.add(name)
+        day_cols = {str(row[1]) for row in self._conn.execute("PRAGMA table_info(loaf_day)")}
+        if day_cols and "loaf_seconds" not in day_cols:
+            self._conn.execute(
+                "ALTER TABLE loaf_day ADD COLUMN loaf_seconds INTEGER NOT NULL DEFAULT 0"
+            )
+        if day_cols and "loaf_amount" not in day_cols:
+            self._conn.execute(
+                "ALTER TABLE loaf_day ADD COLUMN loaf_amount TEXT NOT NULL DEFAULT '0'"
+            )
         self._conn.execute(
             """
             CREATE TABLE IF NOT EXISTS loaf_good (
@@ -762,6 +773,26 @@ class Store:
             ON CONFLICT(day) DO UPDATE SET amount = excluded.amount
             """,
             (day, format(amount, "f")),
+        )
+        self._conn.commit()
+
+    def load_loaf_spans(self) -> dict[str, tuple[int, Decimal]]:
+        rows = self._conn.execute("SELECT day, loaf_seconds, loaf_amount FROM loaf_day")
+        spans: dict[str, tuple[int, Decimal]] = {}
+        for day, seconds, amount in rows:
+            spans[str(day)] = (max(0, int(seconds or 0)), _money_text(amount))
+        return spans
+
+    def save_loaf_span(self, day: str, seconds: int, amount: Decimal) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO loaf_day(day, amount, loaf_seconds, loaf_amount)
+            VALUES (?, '0', ?, ?)
+            ON CONFLICT(day) DO UPDATE SET
+                loaf_seconds = excluded.loaf_seconds,
+                loaf_amount = excluded.loaf_amount
+            """,
+            (day, max(0, int(seconds)), format(amount, "f")),
         )
         self._conn.commit()
 

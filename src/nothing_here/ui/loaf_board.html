@@ -45,8 +45,14 @@
   .goods .unit { font-size: 14px; font-weight: 500; }
   .mini { height: 4px; background: var(--line); border-radius: 99px; margin: 10px 0; overflow: hidden; }
   .mini > i { display: block; height: 100%; background: var(--fg); }
-  .foot { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 14px 0 18px; }
-  .foot .card .v { font-size: 22px; }
+  .compare {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+  }
+  .compare .num { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 18px; }
+  .foot .card .v { font-size: 28px; }
+  .foot .dur { font-size: 22px; line-height: 1.25; }
   form.card label { display: block; color: var(--muted); font-size: 12px; margin: 8px 0 4px; }
   input, select {
     width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
@@ -68,7 +74,7 @@
 </head>
 <body>
   <h1>摸鱼看板</h1>
-  <div class="sub">今日累计按工作时段现算 · 本月已摸鱼只计日结</div>
+  <div class="sub">今日累计按上班时钟现算 · 摸鱼时长只计卡片开着的时候</div>
   <div class="countdown">
     <div class="label" id="cd-label">距离今天下班还有</div>
     <div class="digits"><b id="h">00</b><span class="sep">:</span><b id="m">00</b><span class="sep">:</span><b id="s">00</b></div>
@@ -86,6 +92,7 @@
         <div class="cell"><div class="k">每分钟</div><div class="v" id="per-min">—</div></div>
         <div class="cell"><div class="k">每秒</div><div class="v" id="per-sec">—</div></div>
       </div>
+      <div class="compare"><span class="k">已摸鱼时长</span><span class="num" id="loaf-today">—</span></div>
     </div>
     <div class="card goods" id="goods-card">
       <div class="head"><div class="k" id="good-name">实物</div><div class="k" id="good-price"></div></div>
@@ -97,9 +104,10 @@
   <div class="foot">
     <div class="card"><div class="k">距下次发薪</div><div class="v" id="payday-in">—</div><div class="k" id="payday-sub"></div></div>
     <div class="card"><div class="k">本月天数</div><div class="v" id="month-days">—</div><div class="k" id="elapsed"></div></div>
-    <div class="card"><div class="k">本月已摸鱼</div><div class="v" id="month-acc">—</div></div>
-    <div class="card"><div class="k">本月待累计</div><div class="v" id="month-left">—</div></div>
     <div class="card"><div class="k">每日工作时长</div><div class="v" id="hours">—</div></div>
+    <div class="card"><div class="k">本月已累计</div><div class="v" id="month-acc">—</div></div>
+    <div class="card"><div class="k">本月摸鱼时长</div><div class="v dur" id="month-loaf">—</div><div class="k" id="month-loaf-pay"></div></div>
+    <div class="card"><div class="k">本月待累计</div><div class="v" id="month-left">—</div></div>
   </div>
   <form class="card" id="pay-form">
     <div class="head"><strong>工作状态</strong><span class="k">改完即保存</span></div>
@@ -149,6 +157,7 @@
     $("phase").textContent = data.phase_text;
     $("cd-label").textContent = data.countdown_label;
     $("today").textContent = data.today;
+    $("loaf-today").textContent = data.loaf_today;
     $("left-today").textContent = data.left_today;
     $("full-today").textContent = data.full_today;
     $("per-min").textContent = data.per_min;
@@ -158,6 +167,8 @@
     $("month-days").textContent = data.month_days;
     $("elapsed").textContent = data.elapsed;
     $("month-acc").textContent = data.month_acc;
+    $("month-loaf").textContent = data.month_loaf;
+    $("month-loaf-pay").textContent = data.month_loaf_pay;
     $("month-left").textContent = data.month_left;
     $("hours").textContent = data.hours;
     if (data.good) {

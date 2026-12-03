@@ -156,12 +156,20 @@ class App(QObject):
             self._load_open_book(self._current_book)
         loaf = self._store.load_loaf()
         self._pay = _pay_from(loaf)
-        self._loaf_watch = _watch_from(loaf, date.today().isoformat())
+        today = date.today().isoformat()
+        if loaf.loafed_day and loaf.loafed_day != today and loaf.loafed_seconds:
+            self._store.save_loaf_span(
+                loaf.loafed_day,
+                loaf.loafed_seconds,
+                accrued(self._pay, datetime.now(), loaf.loafed_seconds),
+            )
+        self._loaf_watch = _watch_from(loaf, today)
         self._loaf_hidden = loaf.hidden
         self._loaf_origin = loaf.origin
         self._board_rect = loaf.board
         self._goods = self._store.load_goods()
         self._day_closes = self._store.load_day_closes()
+        self._loaf_spans = self._store.load_loaf_spans()
         self._skin_id = skin_for(self._store.load_skin()).skin_id
         self._fx_attempted, fx_raw = self._store.load_fx()
         self._fx_rates = _rates_from(fx_raw)
@@ -790,6 +798,7 @@ class App(QObject):
             return
         self._store.clear_day_closes()
         self._day_closes = {}
+        self._loaf_spans = {}
         self._push_board()
 
     def _on_board_closed(self) -> None:
@@ -816,6 +825,7 @@ class App(QObject):
                 board_theme(self._style_preset, self._text_color, self._button_preset),
                 self._fx_rates,
                 self._loaf_watch.loafed_seconds,
+                self._loaf_spans,
             )
         )
 
@@ -1185,10 +1195,11 @@ class App(QObject):
         now = datetime.now()
         self._sync_loaf_watch(now)
         today = now.date().isoformat()
-        amount = accrued(self._pay, now, self._loaf_watch.loafed_seconds)
+        amount = accrued(self._pay, now)
         if self._day_closes.get(today) != amount:
             self._day_closes[today] = amount
             self._store.save_day_close(today, amount)
+        self._remember_span(today, self._loaf_watch.loafed_seconds)
         self._refresh_loaf()
         self._push_board()
 
@@ -1222,7 +1233,7 @@ class App(QObject):
 
     def _loaf_line(self) -> str:
         now = datetime.now()
-        return strip_text(self._pay, now, self._fx_rates, self._loaf_watch.loafed_seconds)
+        return strip_text(self._pay, now, self._fx_rates)
 
     def _cards_watching(self) -> bool:
         return self._view is ViewState.VISIBLE
@@ -1230,6 +1241,8 @@ class App(QObject):
     def _sync_loaf_watch(self, moment: Optional[datetime] = None) -> None:
         now = moment or datetime.now()
         previous = self._loaf_watch
+        if previous.day and previous.day != now.date().isoformat():
+            self._remember_span(previous.day, previous.loafed_seconds)
         self._loaf_watch = advance_watch(
             self._loaf_watch, self._pay, now, self._cards_watching()
         )
@@ -1238,6 +1251,17 @@ class App(QObject):
             or self._loaf_watch.loafed_seconds != previous.loafed_seconds
         ):
             self._persist_loaf()
+
+    def _remember_span(self, day: str, seconds: int) -> None:
+        if not day:
+            return
+        kept = max(0, int(seconds))
+        amount = accrued(self._pay, datetime.now(), kept)
+        current = self._loaf_spans.get(day)
+        if current is not None and current[0] == kept and current[1] == amount:
+            return
+        self._loaf_spans[day] = (kept, amount)
+        self._store.save_loaf_span(day, kept, amount)
 
     def _ensure_rates(self) -> None:
         if self._closing or self._pay.display == self._pay.unit:

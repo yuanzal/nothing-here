@@ -9,13 +9,17 @@ from pathlib import Path
 from nothing_here.domain.loaf import (
     LoafWatch,
     PaySettings,
+    accrued,
     advance_watch,
     buyable,
     commit_work_times,
     days_until_payday,
     cn_workday,
+    format_duration,
     month_accrued,
     month_remaining,
+    month_span_pay,
+    month_span_seconds,
     remaining_workdays,
     needs_rates,
     parse_amount,
@@ -56,74 +60,76 @@ def _at(hour: int, minute: int, second: int = 0) -> datetime:
 class AccrualTests(unittest.TestCase):
     def test_unset_work_or_pay_stays_zero(self) -> None:
         unpaid = _pay(daily_amount=Decimal(0))
-        self.assertEqual(strip_text(unpaid, _at(12, 0)), "你已摸鱼 CNY￥0.00")
+        self.assertEqual(strip_text(unpaid, _at(12, 0)), "你已工作 CNY￥0.00")
         untimed = _pay(work_start=None, work_end=None)
-        self.assertEqual(strip_text(untimed, _at(12, 0)), "你已摸鱼 CNY￥0.00")
-        self.assertEqual(strip_text(_pay(), _at(8, 59, 59)), "你已摸鱼 CNY￥0.00")
+        self.assertEqual(strip_text(untimed, _at(12, 0)), "你已工作 CNY￥0.00")
+        self.assertEqual(strip_text(_pay(), _at(8, 59, 59)), "你已工作 CNY￥0.00")
 
     def test_midday_and_after_work_without_lunch(self) -> None:
         # 09:00–18:00，11:00 走过 2/9
-        self.assertEqual(strip_text(_pay(), _at(11, 0)), "你已摸鱼 CNY￥22.22")
-        self.assertEqual(strip_text(_pay(), _at(18, 0)), "你已摸鱼 CNY￥100.00")
-        self.assertEqual(strip_text(_pay(), _at(20, 0)), "你已摸鱼 CNY￥100.00")
+        self.assertEqual(strip_text(_pay(), _at(11, 0)), "你已工作 CNY￥22.22")
+        self.assertEqual(strip_text(_pay(), _at(18, 0)), "你已工作 CNY￥100.00")
+        self.assertEqual(strip_text(_pay(), _at(20, 0)), "你已工作 CNY￥100.00")
 
     def test_lunch_is_excluded_and_shows_rest(self) -> None:
         settings = _pay(lunch_start=12 * 60, lunch_end=13 * 60)
         self.assertEqual(strip_text(settings, _at(12, 30)), "休息中")
         # 可计 8 小时，13:00 已计上午 3 小时
-        self.assertEqual(strip_text(settings, _at(13, 0)), "你已摸鱼 CNY￥37.50")
-        self.assertEqual(strip_text(settings, _at(18, 0)), "你已摸鱼 CNY￥100.00")
+        self.assertEqual(strip_text(settings, _at(13, 0)), "你已工作 CNY￥37.50")
+        self.assertEqual(strip_text(settings, _at(18, 0)), "你已工作 CNY￥100.00")
 
     def test_lunch_may_touch_the_shift_edge_but_not_replace_it(self) -> None:
         edge = _pay(lunch_start=9 * 60, lunch_end=10 * 60)
         self.assertEqual(strip_text(edge, _at(9, 30)), "休息中")
-        self.assertEqual(strip_text(edge, _at(8, 0)), "你已摸鱼 CNY￥0.00")
+        self.assertEqual(strip_text(edge, _at(8, 0)), "你已工作 CNY￥0.00")
         full = _pay(lunch_start=9 * 60, lunch_end=18 * 60)
         self.assertEqual(strip_text(full, _at(12, 0)), "休息中")
-        self.assertEqual(strip_text(full, _at(18, 0)), "你已摸鱼 CNY￥0.00")
+        self.assertEqual(strip_text(full, _at(18, 0)), "你已工作 CNY￥0.00")
 
     def test_monthly_uses_21_75_and_recomputes_from_the_new_rate(self) -> None:
         monthly = _pay(pay_mode="monthly", monthly_amount=Decimal("2175"), daily_amount=Decimal("1"))
-        self.assertEqual(strip_text(monthly, _at(18, 0)), "你已摸鱼 CNY￥100.00")
+        self.assertEqual(strip_text(monthly, _at(18, 0)), "你已工作 CNY￥100.00")
         raised = _pay(daily_amount=Decimal("200"))
-        self.assertEqual(strip_text(raised, _at(18, 0)), "你已摸鱼 CNY￥200.00")
+        self.assertEqual(strip_text(raised, _at(18, 0)), "你已工作 CNY￥200.00")
 
     def test_currency_conversion_rounds_half_up_and_falls_back(self) -> None:
         rates = {"CNY": Decimal("7.5"), "USD": Decimal("1.5"), "JPY": Decimal("150"), "KRW": Decimal("1500"), "SGD": Decimal("1.5")}
         usd = _pay(display="USD")
         # 100 CNY = 100/7.5 EUR = 20 USD
-        self.assertEqual(strip_text(usd, _at(18, 0), rates), "你已摸鱼 USD$20.00")
+        self.assertEqual(strip_text(usd, _at(18, 0), rates), "你已工作 USD$20.00")
         yen = _pay(unit="JPY", display="JPY", daily_amount=Decimal("100"))
-        self.assertEqual(strip_text(yen, _at(11, 0)), "你已摸鱼 JPY円22")
+        self.assertEqual(strip_text(yen, _at(11, 0)), "你已工作 JPY円22")
         half = _pay(unit="JPY", display="JPY", daily_amount=Decimal("9"))
         # 09:00–18:00 的一半是 13:30，4.5 日元四舍五入到 5。2/9*9 = 2
-        self.assertEqual(strip_text(half, _at(13, 30)), "你已摸鱼 JPY円5")
-        self.assertEqual(strip_text(usd, _at(18, 0), None), "你已摸鱼 CNY￥100.00")
-        self.assertEqual(strip_text(usd, _at(18, 0), {"USD": Decimal("1.5")}), "你已摸鱼 CNY￥100.00")
+        self.assertEqual(strip_text(half, _at(13, 30)), "你已工作 JPY円5")
+        self.assertEqual(strip_text(usd, _at(18, 0), None), "你已工作 CNY￥100.00")
+        self.assertEqual(strip_text(usd, _at(18, 0), {"USD": Decimal("1.5")}), "你已工作 CNY￥100.00")
         dong = _pay(display="VND")
-        self.assertEqual(strip_text(dong, _at(18, 0), rates), "你已摸鱼 CNY￥100.00")
+        self.assertEqual(strip_text(dong, _at(18, 0), rates), "你已工作 CNY￥100.00")
         self.assertTrue(needs_rates("CNY", "VND", rates))
         dong_rates = {**rates, "VND": Decimal("26000")}
         self.assertFalse(needs_rates("CNY", "VND", dong_rates))
         # 100 CNY = 100/7.5 EUR × 26000 = 346666.6… → ₫346667
-        self.assertEqual(strip_text(dong, _at(18, 0), dong_rates), "你已摸鱼 VND₫346667")
+        self.assertEqual(strip_text(dong, _at(18, 0), dong_rates), "你已工作 VND₫346667")
         native = _pay(unit="VND", display="VND", daily_amount=Decimal("25834000"))
-        self.assertEqual(strip_text(native, _at(11, 0)), "你已摸鱼 VND₫5740889")
+        self.assertEqual(strip_text(native, _at(11, 0)), "你已工作 VND₫5740889")
 
-    def test_hidden_card_time_is_not_loafed(self) -> None:
+    def test_hidden_card_time_stays_off_the_worked_strip(self) -> None:
         settings = _pay()
         day = "2026-10-16"
         shown = advance_watch(LoafWatch(day, 0, None), settings, _at(9, 0), True)
         shown = advance_watch(shown, settings, _at(11, 0), True)
-        self.assertEqual(strip_text(settings, _at(11, 0), loafed_seconds=shown.loafed_seconds), "你已摸鱼 CNY￥22.22")
+        self.assertEqual(shown.loafed_seconds, 2 * 3600)
         hidden = advance_watch(shown, settings, _at(11, 0), False)
         hidden = advance_watch(hidden, settings, _at(13, 0), False)
         resumed = advance_watch(hidden, settings, _at(13, 0), True)
         resumed = advance_watch(resumed, settings, _at(14, 0), True)
-        # 09–11 显示两小时，11–13 藏起不计，13–14 再计一小时：3/9
+        # 上班时钟走到 14:00 是 5/9。卡片只亮过 09–11 和 13–14，摸鱼时长是 3 小时。
+        self.assertEqual(strip_text(settings, _at(14, 0)), "你已工作 CNY￥55.56")
+        self.assertEqual(resumed.loafed_seconds, 3 * 3600)
         self.assertEqual(
-            strip_text(settings, _at(14, 0), loafed_seconds=resumed.loafed_seconds),
-            "你已摸鱼 CNY￥33.33",
+            accrued(settings, _at(14, 0), resumed.loafed_seconds),
+            Decimal(100) * Decimal(3) / Decimal(9),
         )
 
     def test_new_day_does_not_keep_yesterday_seconds(self) -> None:
@@ -133,9 +139,11 @@ class AccrualTests(unittest.TestCase):
         self.assertEqual(today.day, "2026-10-16")
         self.assertEqual(today.loafed_seconds, 0)
         later = advance_watch(today, settings, _at(11, 0), True)
+        self.assertEqual(later.loafed_seconds, 3600)
+        self.assertEqual(strip_text(settings, _at(11, 0)), "你已工作 CNY￥22.22")
         self.assertEqual(
-            strip_text(settings, _at(11, 0), loafed_seconds=later.loafed_seconds),
-            "你已摸鱼 CNY￥11.11",
+            accrued(settings, _at(11, 0), later.loafed_seconds),
+            Decimal(100) / Decimal(9),
         )
 
     def test_clock_and_amount_parsing(self) -> None:
@@ -202,6 +210,24 @@ class BoardMathTests(unittest.TestCase):
         self.assertEqual(lunch, work_progress(settings, _at(13, 0)))
         self.assertEqual(shift_phase(settings, _at(18, 0)), "after")
         self.assertEqual(seconds_until_off(settings, _at(20, 0)), 0)
+
+    def test_month_span_keeps_loaf_time_apart_from_worked_pay(self) -> None:
+        moment = datetime(2026, 10, 22, 11, 0)
+        spans = {"2026-10-01": 2 * 3600, "2026-09-30": 8 * 3600, "2026-10-22": 99999}
+        amounts = {
+            "2026-10-01": Decimal("20"),
+            "2026-09-30": Decimal("80"),
+            "2026-10-22": Decimal("1"),
+        }
+        self.assertEqual(month_span_seconds(moment, spans, 90 * 60), 2 * 3600 + 90 * 60)
+        self.assertEqual(
+            month_span_pay(_pay(), moment, amounts, 90 * 60),
+            Decimal("20") + Decimal(100) * Decimal(90 * 60) / Decimal(9 * 3600),
+        )
+        self.assertEqual(format_duration(0), "0秒")
+        self.assertEqual(format_duration(45), "45秒")
+        self.assertEqual(format_duration(125), "2分05秒")
+        self.assertEqual(format_duration(3723), "1小时02分03秒")
 
     def test_good_price_must_be_positive(self) -> None:
         self.assertIsNone(parse_good("x", "咖啡", "0", "杯", "CNY", True))
@@ -285,8 +311,14 @@ class LoafStoreTests(unittest.TestCase):
             again = Store(Path(folder) / "study.db")
             self.assertEqual(again.load_loaf().payday, 31)
             self.assertEqual(again.load_day_closes()["2026-10-01"], Decimal("100"))
+            again.save_loaf_span("2026-10-01", 5400, Decimal("16.67"))
+            again.save_loaf_span("2026-10-02", 3600, Decimal("11.11"))
+            spans = again.load_loaf_spans()
+            self.assertEqual(spans["2026-10-01"], (5400, Decimal("16.67")))
+            self.assertEqual(again.load_day_closes()["2026-10-01"], Decimal("100"))
             again.clear_day_closes()
             self.assertEqual(again.load_day_closes(), {})
+            self.assertEqual(again.load_loaf_spans(), {})
             self.assertEqual(len(again.load_goods()), 3)
             again.close()
 
@@ -328,6 +360,10 @@ class SkinTests(unittest.TestCase):
         page = ui_text("loaf_board.html")
         self.assertIn("摸鱼看板", page)
         self.assertIn("<!DOCTYPE html>", page)
+        self.assertIn("已摸鱼时长", page)
+        self.assertIn("本月已累计", page)
+        self.assertIn("本月摸鱼时长", page)
+        self.assertNotIn("本月已摸鱼", page)
 
 
 if __name__ == "__main__":

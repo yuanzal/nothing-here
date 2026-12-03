@@ -24,12 +24,15 @@ from nothing_here.domain.loaf import (
     daily_pay,
     days_until_payday,
     format_clock,
+    format_duration,
     minutes_for_price,
     money_label,
     month_accrued,
     month_days,
     month_elapsed_days,
     month_remaining,
+    month_span_pay,
+    month_span_seconds,
     per_minute,
     per_second,
     seconds_until_off,
@@ -118,7 +121,7 @@ class LoafBoard(QMainWindow):
         answer = QMessageBox.question(
             self,
             "清除摸鱼记录",
-            "只删除已冻住的日结，工作状态和实物不动。不能撤销。",
+            "只删除已冻住的日结和摸鱼时长，工作状态和实物不动。不能撤销。",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )
@@ -178,8 +181,16 @@ def board_payload(
     theme: dict[str, str],
     per_eur: Optional[Mapping[str, Decimal]] = None,
     loafed_seconds: Optional[int] = None,
+    loaf_spans: Optional[Mapping[str, tuple[int, Decimal]]] = None,
 ) -> dict:
-    unit_today = accrued(settings, moment, loafed_seconds)
+    unit_today = accrued(settings, moment)
+    shown_seconds = 0 if loafed_seconds is None else max(0, int(loafed_seconds))
+    spans = loaf_spans or {}
+    span_seconds = {day: pair[0] for day, pair in spans.items()}
+    span_amounts = {day: pair[1] for day, pair in spans.items()}
+    loaf_pay = accrued(settings, moment, shown_seconds)
+    loaf_month_seconds = month_span_seconds(moment, span_seconds, shown_seconds)
+    loaf_month_pay = month_span_pay(settings, moment, span_amounts, shown_seconds)
     daily = daily_pay(settings)
     left = daily - unit_today
     if left < 0:
@@ -222,6 +233,10 @@ def board_payload(
         "phase_text": _phase_text(phase, progress),
         "countdown_label": _countdown_label(phase),
         "today": money_label(unit_today, settings.unit, settings.display, per_eur),
+        "loaf_today": (
+            f"{format_duration(shown_seconds)} · "
+            f"{money_label(loaf_pay, settings.unit, settings.display, per_eur)}"
+        ),
         "left_today": money_label(left, settings.unit, settings.display, per_eur),
         "full_today": money_label(daily, settings.unit, settings.display, per_eur),
         "per_min": money_label(per_minute(settings), settings.unit, settings.display, per_eur),
@@ -231,13 +246,20 @@ def board_payload(
         "month_days": str(month_days(moment)),
         "elapsed": f"已过 { _plain(month_elapsed_days(settings, moment)) } 天",
         "month_acc": money_label(
-            month_accrued(settings, moment, closes, loafed_seconds),
+            month_accrued(settings, moment, closes),
+            settings.unit,
+            settings.display,
+            per_eur,
+        ),
+        "month_loaf": format_duration(loaf_month_seconds),
+        "month_loaf_pay": money_label(
+            loaf_month_pay,
             settings.unit,
             settings.display,
             per_eur,
         ),
         "month_left": money_label(
-            month_remaining(settings, moment, loafed_seconds),
+            month_remaining(settings, moment),
             settings.unit,
             settings.display,
             per_eur,

@@ -147,14 +147,28 @@ def strip_text(
     settings: PaySettings,
     moment: datetime,
     per_eur: Optional[Mapping[str, Decimal]] = None,
-    loafed_seconds: Optional[int] = None,
 ) -> str:
-    """薪条上的一行。午休期间是「休息中」，其余是「你已摸鱼」加三字码、符号和金额。"""
+    """薪条上的一行。午休期间是「休息中」，其余是「你已工作」加三字码、符号和金额。
+
+    金额按上班时钟走过的可计时间，不按卡片实际显示的秒数。
+    """
     if _resting(settings, moment):
         return "休息中"
-    amount = accrued(settings, moment, loafed_seconds)
+    amount = accrued(settings, moment)
     shown, currency = project(amount, settings.unit, settings.display, per_eur)
-    return f"你已摸鱼 {currency}{SYMBOLS[currency]}{_format_amount(shown, currency)}"
+    return f"你已工作 {currency}{SYMBOLS[currency]}{_format_amount(shown, currency)}"
+
+
+def format_duration(seconds: int) -> str:
+    """可计秒数写成时、分、秒。不足一小时不写小时，不足一分钟不写分。"""
+    total = max(0, int(seconds))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours}小时{minutes:02d}分{secs:02d}秒"
+    if minutes:
+        return f"{minutes}分{secs:02d}秒"
+    return f"{secs}秒"
 
 
 def accrued(
@@ -266,6 +280,37 @@ def month_accrued(
         if day.startswith(prefix) and day != today:
             total += amount
     return total + accrued(settings, moment, loafed_seconds)
+
+
+def month_span_seconds(
+    moment: datetime,
+    spans: Mapping[str, int],
+    today_seconds: int,
+) -> int:
+    """本月已冻住的摸鱼秒数，加上今天正在计的秒数。今天的存档不重复加。"""
+    today = moment.date().isoformat()
+    prefix = moment.strftime("%Y-%m-")
+    total = 0
+    for day, seconds in spans.items():
+        if day.startswith(prefix) and day != today:
+            total += max(0, int(seconds))
+    return total + max(0, int(today_seconds))
+
+
+def month_span_pay(
+    settings: PaySettings,
+    moment: datetime,
+    amounts: Mapping[str, Decimal],
+    today_seconds: int,
+) -> Decimal:
+    """本月已冻住的摸鱼金额，加上今天按卡片显示秒数现算的一笔。"""
+    today = moment.date().isoformat()
+    prefix = moment.strftime("%Y-%m-")
+    total = Decimal(0)
+    for day, amount in amounts.items():
+        if day.startswith(prefix) and day != today:
+            total += amount
+    return total + accrued(settings, moment, today_seconds)
 
 
 def cn_workday(day: date) -> bool:
