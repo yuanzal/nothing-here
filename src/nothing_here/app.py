@@ -18,7 +18,7 @@ from nothing_here import __version__
 from nothing_here.desktop.font_probe import probe_point
 from nothing_here.desktop.grab import capture_logical, decode_image
 from nothing_here.desktop.host import DesktopHost, layer_matches
-from nothing_here.domain.chameleon import SEARCH_LIMIT, Box, FontReport, Look, entry_look
+from nothing_here.domain.chameleon import SEARCH_LIMIT, Box, FontReport, Look, entry_look, families
 from nothing_here.domain.strokes import assess_image, crop_ink, stroke_rows
 from nothing_here.domain.formats import SUPPORTED_SUFFIXES, dialog_filter, extract_book_text
 from nothing_here.domain.loaf import (
@@ -1229,6 +1229,10 @@ class App(QObject):
         self._host.set_click_through(card, False)
 
     def _read_layout_signature(self) -> tuple:
+        if self._style_preset == "chameleon" and self._card_px and self._card_font:
+            face = families(self._card_font)
+        else:
+            face = ("Microsoft YaHei", "Microsoft YaHei")
         return (
             self._current_book,
             self._read_card,
@@ -1236,6 +1240,8 @@ class App(QObject):
             self._read_leading,
             len(self._book_text),
             self._floating,
+            self._read_pixel(),
+            face,
         )
 
     def _conceal_card(self) -> None:
@@ -1625,13 +1631,21 @@ class App(QObject):
         kind = "strip" if isinstance(widget, WageStrip) else "card"
         widget.apply_skin(skin_for(self._skin_id))
         widget.apply_palette(self._palette(kind))
-        px, font = self._metrics(kind)
-        widget.apply_metrics(px, font)
+        metrics = (self._skin_id, *self._metrics(kind))
+        if getattr(widget, "_style_metrics", None) == metrics:
+            return
+        widget.apply_metrics(metrics[1], metrics[2])
+        widget._style_metrics = metrics
 
     def _apply_style(self) -> None:
         if self._card is not None:
             self._dress(self._card)
-            if isinstance(self._card, ReadWindow) and self._view is ViewState.VISIBLE:
+            # 浅色、深色只改颜色。整本书重排只在字号或字体真的变了的时候做。
+            if (
+                isinstance(self._card, ReadWindow)
+                and self._view is ViewState.VISIBLE
+                and self._read_layout_key != self._read_layout_signature()
+            ):
                 self._render_read()
         if self._loaf is not None:
             self._dress(self._loaf)

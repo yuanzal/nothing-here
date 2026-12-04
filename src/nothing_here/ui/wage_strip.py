@@ -28,11 +28,12 @@ class WageStrip(QWidget):
         self._label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.apply_palette(LIGHT)
         self.apply_skin(self._look)
+        self.apply_metrics(None, None)
         self.apply_layer(False)
 
     def apply_skin(self, skin: Skin) -> None:
         self._look = skin
-        self._apply_font(None, None)
+        self.update()
 
     def apply_metrics(self, px: int | None, category: str | None) -> None:
         self._apply_font(px, category)
