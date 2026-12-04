@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>注册 — Nothing Here</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <form class="panel" id="form">
+        <h1>注册</h1>
+        <p class="note">邮箱和密码。不验证邮箱。学习仍在桌面应用里。</p>
+        <label for="email">邮箱</label>
+        <input id="email" name="email" type="email" autocomplete="username" required />
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required />
+        <div class="actions" style="margin-top: 32px">
+          <button class="btn" type="submit">创建账号</button>
+          <a class="btn ghost" href="login.html">已有账号</a>
+        </div>
+        <p class="error" id="error" hidden></p>
+      </form>
+    </main>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+    <script>
+      mountChrome("register");
+      if (token()) location.replace("account.html");
+      document.getElementById("form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const error = document.getElementById("error");
+        error.hidden = true;
+        try {
+          const data = await api("/api/register", {
+            method: "POST",
+            body: JSON.stringify({
+              email: document.getElementById("email").value,
+              password: document.getElementById("password").value,
+            }),
+          });
+          setToken(data.token);
+          location.replace("account.html");
+        } catch (err) {
+          error.hidden = false;
+          error.textContent = err.message;
+        }
+      });
+    </script>
+  </body>
+</html>

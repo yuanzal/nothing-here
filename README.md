@@ -23,7 +23,7 @@ Nothing Here 是一个贴在壁纸层（或浮在窗口上）的轻量摸鱼卡�
 | **阅读** | 导入 txt、md、html、epub、docx、odt、fb2阅读，会记录阅读位置 |
 | **摸鱼计时** | 薪条按工作时段累计今日工作薪资，看板另记卡片亮着的摸鱼时长 |
 | **隐藏热键** | Ctrl+Alt+S一键全部隐藏，也可以切换卡片单独隐藏状态 |
-操作说明：[`使用教程.md`](使用教程.md)。术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准。
+操作说明：[`使用教程.md`](使用教程.md)。术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准。官网与云端副本见 [`docs/official-site.md`](docs/official-site.md)。
 
 ## 环境
 
@@ -32,6 +32,17 @@ Nothing Here 是一个贴在壁纸层（或浮在窗口上）的轻量摸鱼卡�
 - 依赖见 [`requirements.txt`](requirements.txt)：`PyQt6`、`PyQt6-WebEngine`、`pynput`
 
 若前台有**管理员权限**程序占用全局热键，需用管理员身份启动，或先离开该程序。
+
+## 官网
+
+静态页在 `site/`，账号和云端副本在 `server/`。本机：
+
+```powershell
+pip install -r server/requirements.txt
+python -m server
+```
+
+打开 `http://127.0.0.1:8787/`。GitHub Pages 只发 `site/`。把 `site/config.js` 里的 `api` 改成你的接口地址。
 
 ## 跑起来
 

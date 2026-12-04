@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>登录 — Nothing Here</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <form class="panel" id="form">
+        <h1>登录</h1>
+        <label for="email">邮箱</label>
+        <input id="email" name="email" type="email" autocomplete="username" required />
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" minlength="8" autocomplete="current-password" required />
+        <div class="actions" style="margin-top: 32px">
+          <button class="btn" type="submit">进入</button>
+          <a class="btn ghost" href="register.html">注册</a>
+        </div>
+        <p class="error" id="error" hidden></p>
+      </form>
+    </main>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+    <script>
+      mountChrome("login");
+      if (token()) location.replace("account.html");
+      document.getElementById("form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const error = document.getElementById("error");
+        error.hidden = true;
+        try {
+          const data = await api("/api/login", {
+            method: "POST",
+            body: JSON.stringify({
+              email: document.getElementById("email").value,
+              password: document.getElementById("password").value,
+            }),
+          });
+          setToken(data.token);
+          location.replace("account.html");
+        } catch (err) {
+          error.hidden = false;
+          error.textContent = err.message;
+        }
+      });
+    </script>
+  </body>
+</html>

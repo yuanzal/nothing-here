@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>账号 — Nothing Here</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <section class="panel" style="max-width: 640px">
+        <h1>账号</h1>
+        <p class="note">这一页以后会列出云端副本里的书和单词进度。现在只显示是否已有副本，不打开正文。</p>
+        <dl class="meta">
+          <dt>邮箱</dt>
+          <dd id="email">…</dd>
+          <dt>云端副本</dt>
+          <dd id="snap">…</dd>
+        </dl>
+        <div class="actions" style="margin-top: 40px">
+          <a class="btn" id="download" href="https://github.com/yuanzal/nothing-here/releases/latest">下载 Windows</a>
+          <button class="btn ghost" type="button" id="logout">退出</button>
+        </div>
+        <p class="error" id="error" hidden></p>
+      </section>
+    </main>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+    <script>
+      mountChrome("account");
+      document.getElementById("download").href = window.NOTHING_HERE.download;
+      if (!token()) location.replace("login.html");
+      api("/api/me")
+        .then((me) => {
+          document.getElementById("email").textContent = me.email;
+          document.getElementById("snap").textContent = me.has_snapshot
+            ? "已有（查看器下一阶段）"
+            : "尚无。登录桌面应用并推送后会出现。";
+        })
+        .catch((err) => {
+          setToken("");
+          location.replace("login.html");
+          console.error(err);
+        });
+      document.getElementById("logout").addEventListener("click", async () => {
+        try {
+          await api("/api/logout", { method: "POST" });
+        } catch (_err) {}
+        setToken("");
+        location.replace("index.html");
+      });
+    </script>
+  </body>
+</html>

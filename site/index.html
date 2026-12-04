@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nothing Here</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <section class="hero">
+        <h1>贴在桌面上的摸鱼卡片</h1>
+        <p class="lede">单词与阅读在壁纸层上。任务栏只有一个 N。开源，Windows。</p>
+        <div class="actions">
+          <a class="btn" id="download" href="https://github.com/yuanzal/nothing-here/releases/latest">下载 Windows</a>
+          <a class="btn ghost" id="signup" href="register.html">注册账号</a>
+        </div>
+      </section>
+      <div class="row">
+        <article>
+          <h2>单词</h2>
+          <p>雅思、四六级、考研、日语。认识或不认识记在本机。斩杀进回收站。</p>
+        </article>
+        <article>
+          <h2>阅读</h2>
+          <p>导入一本书，按页与章翻。进度在应用内。不是网页阅读器。</p>
+        </article>
+        <article>
+          <h2>云端副本</h2>
+          <p>登录后可把单词与书放到账号下。日常仍读本机。摸鱼计时不上云。</p>
+        </article>
+      </div>
+    </main>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+    <script>
+      mountChrome("home");
+      document.getElementById("download").href = window.NOTHING_HERE.download;
+      const signup = document.getElementById("signup");
+      if (token()) {
+        signup.href = "account.html";
+        signup.textContent = "账号";
+      }
+    </script>
+  </body>
+</html>
