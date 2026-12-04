@@ -23,6 +23,7 @@ Nothing Here 是一个贴在壁纸层（或浮在窗口上）的轻量摸鱼卡�
 | **阅读** | 导入 txt、md、html、epub、docx、odt、fb2阅读，会记录阅读位置 |
 | **摸鱼计时** | 薪条按工作时段累计今日工作薪资，看板另记卡片亮着的摸鱼时长 |
 | **隐藏热键** | Ctrl+Alt+S一键全部隐藏，也可以切换卡片单独隐藏状态 |
+| **账号** | 托盘登录后把单词与书推到云端副本；云同步用云端覆盖本机对应数据 |
 操作说明：[`使用教程.md`](使用教程.md)。术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准。官网与云端副本见 [`docs/official-site.md`](docs/official-site.md)。
 
 ## 环境
@@ -42,7 +43,7 @@ pip install -r server/requirements.txt
 python -m server
 ```
 
-打开 `http://127.0.0.1:8787/`。GitHub Pages 只发 `site/`。把 `site/config.js` 里的 `api` 改成你的接口地址。
+打开 `http://127.0.0.1:8787/`。托盘「账号 → 登录」默认连同一地址，本机就能测推送和云同步。以后换域名时改登录框里的接口，或环境变量 `NOTHING_HERE_API`。
 
 ## 跑起来
 
