@@ -82,7 +82,7 @@ class PlainSkin:
         ColorMode("light", "浅色"),
         ColorMode("dark", "深色"),
         ColorMode("custom", "自定义…", custom=True),
-        ColorMode("chameleon", "变色龙模式"),
+        ColorMode("chameleon", "自动"),
     )
     strip_metrics = StripMetrics(
         font_px=16,
