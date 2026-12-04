@@ -43,6 +43,10 @@ class Tray(QObject):
     skin_chosen = pyqtSignal(str)
     suppress_chosen = pyqtSignal()
     hide_hotkey_edit_chosen = pyqtSignal()
+    login_chosen = pyqtSignal()
+    cloud_logout_chosen = pyqtSignal()
+    push_chosen = pyqtSignal()
+    sync_chosen = pyqtSignal()
 
     def __init__(
         self,
@@ -138,6 +142,8 @@ class Tray(QObject):
         self._exam_action.setCheckable(True)
         self._exam_action.setToolTip("暂不可用")
         menu.addSeparator()
+        self._account_menu = menu.addMenu("账号")
+        self._cloud_email = ""
         quit_action = menu.addAction("退出")
         self._suppress_action.triggered.connect(self.suppress_chosen.emit)
         self._goal_action.triggered.connect(self._edit_goal)
@@ -163,6 +169,7 @@ class Tray(QObject):
         self.set_spell_tray_visible(spell_tray)
         self._rebuild_slain()
         self.set_surface(self._surface)
+        self.set_cloud("")
         self._icon.show()
 
     def set_hide_hotkey(self, combo: str) -> None:
@@ -192,6 +199,41 @@ class Tray(QObject):
             QSystemTrayIcon.MessageIcon.Warning,
             5000,
         )
+
+    def show_cloud_message(self, message: str, warning: bool = False) -> None:
+        icon = (
+            QSystemTrayIcon.MessageIcon.Warning
+            if warning
+            else QSystemTrayIcon.MessageIcon.Information
+        )
+        self._icon.showMessage("Nothing Here", message, icon, 5000)
+
+    def set_cloud(self, email: str) -> None:
+        self._cloud_email = email.strip()
+        menu = self._account_menu
+        menu.clear()
+        if not self._cloud_email:
+            menu.addAction("登录…").triggered.connect(lambda _checked=False: self.login_chosen.emit())
+            return
+        label = menu.addAction(self._cloud_email)
+        label.setEnabled(False)
+        menu.addAction("推送").triggered.connect(lambda _checked=False: self.push_chosen.emit())
+        menu.addAction("云同步").triggered.connect(lambda _checked=False: self.sync_chosen.emit())
+        menu.addAction("退出账号").triggered.connect(lambda _checked=False: self.cloud_logout_chosen.emit())
+
+    def confirm_sync(self) -> bool:
+        box = QMessageBox()
+        box.setWindowTitle("云同步")
+        box.setText("用云端副本覆盖本机的单词与书？")
+        box.setInformativeText("摸鱼计时、风格、位置和热键不动。后写入的赢。")
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        yes = box.button(QMessageBox.StandardButton.Yes)
+        no = box.button(QMessageBox.StandardButton.No)
+        if yes is not None:
+            yes.setText("覆盖")
+        if no is not None:
+            no.setText("取消")
+        return box.exec() == int(QMessageBox.StandardButton.Yes)
 
     def set_floating(self, floating: bool) -> None:
         self._float_action.blockSignals(True)

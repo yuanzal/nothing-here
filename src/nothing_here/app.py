@@ -60,12 +60,15 @@ from nothing_here.domain.spell import (
 )
 from nothing_here.fx import fetch_eur_rates
 from nothing_here.input.hotkey import DEFAULT_HIDE_HOTKEY, HotkeyListener, parse_hotkey
-from nothing_here.storage.db import AppState, DailyRecord, LoafRecord, Store
+from nothing_here.cloud.client import CloudError, logout, pull_snapshot, push_snapshot
+from nothing_here.storage.db import AppState, CloudSession, DailyRecord, LoafRecord, Store
+from nothing_here.storage.snapshot import SnapshotError, apply_snapshot, pack_snapshot
 from nothing_here.ui.app_mark import app_icon
 from nothing_here.ui.card_window import CardWindow, Face
 from nothing_here.ui.read_window import READ_CARD_SIZE, READ_FONT_PX, READ_LEADING, ReadWindow
 from nothing_here.ui.skins import skin_for
 from nothing_here.ui.hotkey_dialog import HotkeyDialog
+from nothing_here.ui.login_dialog import LoginDialog
 from nothing_here.ui.tray import Tray
 from nothing_here.ui.wage_strip import WageStrip
 from nothing_here.ui.work_status_dialog import WorkStatusDialog
@@ -76,6 +79,7 @@ from nothing_here.vocab.registry import catalog_from, load_sources
 INSTANCE_NAME = "Local\\NothingHere"
 _ERROR_ALREADY_EXISTS = 183
 MIN_FRONT_HEIGHT = 96
+_CLOUD_PUSH_MS = 300_000
 
 
 class ViewState(Enum):
@@ -88,6 +92,22 @@ class _RateFetch(QThread):
 
     def run(self) -> None:
         self.loaded.emit(fetch_eur_rates())
+
+
+class _CloudCall(QThread):
+    finished_ok = pyqtSignal(str, object)
+    failed = pyqtSignal(str, str, int)
+
+    def __init__(self, action: str, fn) -> None:
+        super().__init__()
+        self._action = action
+        self._fn = fn
+
+    def run(self) -> None:
+        try:
+            self.finished_ok.emit(self._action, self._fn())
+        except CloudError as exc:
+            self.failed.emit(self._action, str(exc), int(exc.status))
 
 
 class App(QObject):
@@ -236,7 +256,19 @@ class App(QObject):
         self._tray.skin_chosen.connect(self.set_skin)
         self._tray.suppress_chosen.connect(self.toggle_visibility)
         self._tray.hide_hotkey_edit_chosen.connect(self.edit_hide_hotkey)
+        self._tray.login_chosen.connect(self.login_cloud)
+        self._tray.cloud_logout_chosen.connect(self.logout_cloud)
+        self._tray.push_chosen.connect(lambda: self.push_cloud(True))
+        self._tray.sync_chosen.connect(self.sync_cloud)
         self._tray.set_skin(self._skin_id)
+        self._cloud = self._store.load_cloud()
+        self._tray.set_cloud(self._cloud.email if self._cloud.logged_in else "")
+        self._cloud_job: Optional[_CloudCall] = None
+        self._quit_pushed = False
+        self._push_notice = False
+        self._cloud_timer = QTimer(self)
+        self._cloud_timer.setInterval(_CLOUD_PUSH_MS)
+        self._cloud_timer.timeout.connect(self._auto_push)
         self.visibility_hotkey_pressed.connect(self.toggle_visibility)
         self._hotkey = HotkeyListener(self.visibility_hotkey_pressed.emit, self._hide_hotkey)
         self._hotkey.start()
@@ -260,6 +292,9 @@ class App(QObject):
         self._apply_loaf()
         self._ensure_rates()
         self._loaf_timer.start()
+        if self._cloud.logged_in:
+            self._cloud_timer.start()
+            QTimer.singleShot(1500, self._auto_push)
 
     def set_card_hidden(self, hidden: bool) -> None:
         if hidden:
@@ -840,7 +875,151 @@ class App(QObject):
     def quit(self) -> None:
         self._take_pending_slay()
         self._persist()
+        self._push_on_quit()
         self._qt_app.quit()
+
+    def login_cloud(self) -> None:
+        if self._cloud.logged_in:
+            return
+        dialog = LoginDialog(self._cloud.api, self._cloud.email)
+        if not dialog.exec():
+            return
+        self._cloud = CloudSession(email=dialog.email(), token=dialog.token(), api=dialog.api())
+        self._store.save_cloud(self._cloud)
+        self._tray.set_cloud(self._cloud.email)
+        self._cloud_timer.start()
+        self.push_cloud(notice=False)
+
+    def logout_cloud(self) -> None:
+        session = self._cloud
+        self._cloud_timer.stop()
+        if session.logged_in:
+            logout(session.api, session.token)
+        self._cloud = CloudSession(api=session.api)
+        self._store.save_cloud(self._cloud)
+        self._tray.set_cloud("")
+
+    def push_cloud(self, notice: bool = True) -> None:
+        if not self._cloud.logged_in:
+            return
+        self._persist()
+        payload = pack_snapshot(self._store)
+        session = self._cloud
+        self._push_notice = bool(notice)
+        self._start_cloud("push", lambda: push_snapshot(session.api, session.token, payload))
+
+    def sync_cloud(self) -> None:
+        if not self._cloud.logged_in:
+            return
+        if not self._tray.confirm_sync():
+            return
+        session = self._cloud
+        self._start_cloud("sync", lambda: pull_snapshot(session.api, session.token))
+
+    def _auto_push(self) -> None:
+        self.push_cloud(notice=False)
+
+    def _start_cloud(self, action: str, fn) -> None:
+        if self._cloud_job is not None or self._closing:
+            return
+        job = _CloudCall(action, fn)
+        job.finished_ok.connect(self._on_cloud_ok)
+        job.failed.connect(self._on_cloud_fail)
+        job.finished.connect(self._cloud_job_finished)
+        self._cloud_job = job
+        job.start()
+
+    def _on_cloud_ok(self, action: str, payload: object) -> None:
+        if action == "push":
+            if self._push_notice:
+                self._tray.show_cloud_message("已推送。")
+            return
+        if action != "sync":
+            return
+        try:
+            apply_snapshot(self._store, payload)
+        except SnapshotError as exc:
+            self._tray.show_cloud_message(str(exc), warning=True)
+            return
+        self._reload_learning()
+        self._tray.show_cloud_message("已用云端副本覆盖本机单词与书。")
+
+    def _on_cloud_fail(self, action: str, message: str, status: int) -> None:
+        if status == 401:
+            self._drop_cloud_session()
+            self._tray.show_cloud_message("需要重新登录。", warning=True)
+            return
+        if action == "sync" or self._push_notice:
+            self._tray.show_cloud_message(message, warning=True)
+
+    def _cloud_job_finished(self) -> None:
+        job = self._cloud_job
+        self._cloud_job = None
+        if job is not None:
+            job.deleteLater()
+
+    def _drop_cloud_session(self) -> None:
+        api = self._cloud.api
+        self._cloud_timer.stop()
+        self._cloud = CloudSession(api=api)
+        self._store.save_cloud(self._cloud)
+        self._tray.set_cloud("")
+
+    def _push_on_quit(self) -> None:
+        if self._quit_pushed or not self._cloud.logged_in:
+            return
+        self._quit_pushed = True
+        if self._cloud_job is not None:
+            self._cloud_job.wait(3000)
+        try:
+            push_snapshot(self._cloud.api, self._cloud.token, pack_snapshot(self._store))
+        except CloudError:
+            return
+
+    def _reload_learning(self) -> None:
+        self._take_pending_slay()
+        persisted = self._store.load_state()
+        self._active_id = _pick_source(self._sources, persisted.active_source)
+        self._catalog = self._catalogs[self._active_id]
+        self._bind_examples()
+        self._progress = self._store.all_progress()
+        self._slain = set(self._store.slain_words())
+        self._spell = _spell_from_store(self._store, persisted, _today())
+        plan = resolve_current(
+            self._spell.plan,
+            list(self._catalog),
+            self._progress,
+            slain=self._slain_seq(),
+        )
+        if plan is not self._spell.plan:
+            self._spell = after_plan_change(
+                self._spell,
+                self._spell.plan,
+                plan,
+                self._progress,
+                consider_invite=False,
+            )
+        self._books = self._store.list_books()
+        known_books = {book.book_id for book in self._books}
+        self._current_book = persisted.current_book if persisted.current_book in known_books else None
+        if self._current_book is None and self._books:
+            self._current_book = self._books[0].book_id
+        if self._current_book:
+            self._load_open_book(self._current_book)
+        else:
+            self._book_text = ""
+            self._offset = 0
+            self._chapters = (0,)
+            self._page_starts = (0,)
+        self._face = Face.FRONT
+        self._tray.set_active_source(self._active_id)
+        self._sync_daily_tray()
+        self._tray.set_slain_items(self._slain_items())
+        self._sync_book_tray()
+        if self._view is ViewState.VISIBLE:
+            if not self._open_card(self._face):
+                self._notify_embed_failed()
+                self._view = ViewState.HIDDEN
 
     def _grade(self, known: bool) -> None:
         if self._burning or self._spell.mode is not SpellMode.NORMAL:
@@ -1443,6 +1622,8 @@ class App(QObject):
         self._sync_loaf_watch()
         self._take_pending_slay()
         self._persist()
+        self._cloud_timer.stop()
+        self._push_on_quit()
         self._hotkey.stop()
         self._day_timer.stop()
         self._loaf_timer.stop()
