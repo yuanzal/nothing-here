@@ -16,10 +16,10 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from nothing_here import __version__
 from nothing_here.desktop.font_probe import probe_point
-from nothing_here.desktop.grab import grab_logical
+from nothing_here.desktop.grab import capture_logical, decode_image
 from nothing_here.desktop.host import DesktopHost, layer_matches
 from nothing_here.domain.chameleon import SEARCH_LIMIT, Box, FontReport, Look, entry_look
-from nothing_here.domain.strokes import assess_image, crop_ink
+from nothing_here.domain.strokes import assess_image, crop_ink, stroke_rows
 from nothing_here.domain.formats import SUPPORTED_SUFFIXES, dialog_filter, extract_book_text
 from nothing_here.domain.loaf import (
     Good,
@@ -1694,33 +1694,47 @@ class App(QObject):
             return
         self._sampling = True
         hidden = []
+        shots = []
+        before = _look_snapshot(self)
         try:
-            rects = {kind: _widget_rect(widget) for kind, widget in targets}
-            for widget in (self._card, self._loaf):
-                if widget is not None and widget.isVisible():
-                    self._host.conceal(widget)
-                    hidden.append(widget)
-            QApplication.processEvents()
-            for kind, _widget in targets:
-                self._sample_rect(kind, rects[kind])
+            try:
+                rects = {kind: _widget_rect(widget) for kind, widget in targets}
+                for widget in (self._card, self._loaf):
+                    if widget is not None and widget.isVisible():
+                        self._host.conceal(widget)
+                        hidden.append(widget)
+                QApplication.processEvents()
+                for kind, _widget in targets:
+                    x, y, width, height = rects[kind]
+                    shots.append(
+                        (
+                            kind,
+                            rects[kind],
+                            capture_logical(
+                                x - SEARCH_LIMIT,
+                                y - SEARCH_LIMIT,
+                                width + SEARCH_LIMIT * 2,
+                                height + SEARCH_LIMIT * 2,
+                            ),
+                        )
+                    )
+            finally:
+                # 抓到底下的画面就立刻放回来。字号计算比较慢，这段时间维持拖完时的样子。
+                for widget in hidden:
+                    self._host.reveal(widget)
+            for kind, rect, captured in shots:
+                self._sample_rect(kind, rect, captured)
+            if _look_snapshot(self) != before:
+                self._apply_style()
+            self._persist()
         finally:
-            for widget in hidden:
-                self._host.reveal(widget)
             self._sampling = False
-        self._apply_style()
-        self._persist()
 
-    def _sample_rect(self, kind: str, rect: tuple[int, int, int, int]) -> None:
+    def _sample_rect(self, kind: str, rect: tuple[int, int, int, int], captured) -> None:
         x, y, width, height = rect
         previous = _stored_look(self, kind)
         entry = entry_look(self._entry_preset, self._entry_text, self._read_pixel())
-        grabbed = grab_logical(
-            x - SEARCH_LIMIT,
-            y - SEARCH_LIMIT,
-            width + SEARCH_LIMIT * 2,
-            height + SEARCH_LIMIT * 2,
-        )
-        if grabbed is None:
+        if captured is None:
             outcome = assess_image(
                 None,
                 Box(0, 0, 1, 1),
@@ -1731,14 +1745,16 @@ class App(QObject):
             )
             _remember(self, kind, outcome)
             return
-        pixels, origin, scale = grabbed
+        image, origin, scale = captured
+        pixels = decode_image(image)
         widget = Box(
             round((x - origin.x()) * scale),
             round((y - origin.y()) * scale),
             max(1, round(width * scale)),
             max(1, round(height * scale)),
         )
-        report, scores = _nearby_font(pixels, widget, origin, scale)
+        rows = stroke_rows(pixels)
+        report, scores = _nearby_font(pixels, widget, origin, scale, rows)
         outcome = assess_image(
             pixels,
             widget,
@@ -1747,6 +1763,7 @@ class App(QObject):
             previous=previous,
             entry=entry,
             scale=scale,
+            rows=rows,
         )
         _remember(self, kind, outcome)
 
@@ -2078,11 +2095,22 @@ def _remember(app: "App", kind: str, outcome) -> None:
     app._card_font = outcome.category
 
 
-def _nearby_font(pixels, widget: Box, origin, scale: float):
-    from nothing_here.domain.strokes import choose_row, stroke_rows
+def _look_snapshot(app: "App") -> tuple:
+    return (
+        app._card_ink,
+        app._card_px,
+        app._card_font,
+        app._strip_ink,
+        app._strip_px,
+        app._strip_font,
+    )
+
+
+def _nearby_font(pixels, widget: Box, origin, scale: float, rows):
+    from nothing_here.domain.strokes import choose_row
 
     factor = scale if scale > 0 else 1.0
-    chosen = choose_row(stroke_rows(pixels), widget, max(1, round(SEARCH_LIMIT * factor)))
+    chosen = choose_row(rows, widget, max(1, round(SEARCH_LIMIT * factor)))
     if chosen is None:
         return None, None
     found = probe_point(

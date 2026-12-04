@@ -41,6 +41,19 @@ class StrokeRowTests(unittest.TestCase):
                 image[y][x] = (0, 0, 0)
         self.assertEqual(stroke_rows(image), [])
 
+    def test_a_bridge_between_two_lines_keeps_the_line_height(self) -> None:
+        image = _canvas(90, 36)
+        _bars(image, 2, 2, count=10, height=8, width=4, gap=2)
+        _bars(image, 2, 18, count=10, height=8, width=4, gap=2)
+        for index in range(10):
+            left = 2 + index * (4 + 2)
+            for y in range(10, 18):
+                image[y][left] = (20, 20, 20)
+        rows = stroke_rows(image)
+        tall = max(rows, key=lambda row: row.box.h)
+        self.assertGreater(tall.box.h, 20)
+        self.assertLessEqual(tall.height, 10)
+
     def test_the_larger_row_under_the_card_wins(self) -> None:
         image = _canvas(80, 40)
         _bars(image, 2, 2, count=2, height=8)

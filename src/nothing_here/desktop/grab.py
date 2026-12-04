@@ -7,6 +7,14 @@ from PyQt6.QtGui import QGuiApplication, QImage
 
 
 def grab_logical(x: int, y: int, width: int, height: int) -> tuple[list[list[tuple[int, int, int]]], QRect, float] | None:
+    captured = capture_logical(x, y, width, height)
+    if captured is None:
+        return None
+    image, wanted, scale = captured
+    return decode_image(image), wanted, scale
+
+
+def capture_logical(x: int, y: int, width: int, height: int) -> tuple[QImage, QRect, float] | None:
     if width <= 0 or height <= 0:
         return None
     screen = QGuiApplication.screenAt(QPoint(x + width // 2, y + height // 2))
@@ -28,6 +36,11 @@ def grab_logical(x: int, y: int, width: int, height: int) -> tuple[list[list[tup
     if pixmap.isNull() or pixmap.width() <= 0 or pixmap.height() <= 0:
         return None
     image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGB32)
+    scale = image.width() / wanted.width()
+    return image, wanted, scale if scale > 0 else 1.0
+
+
+def decode_image(image: QImage) -> list[list[tuple[int, int, int]]]:
     raw = image.bits()
     raw.setsize(image.height() * image.bytesPerLine())
     stride = image.bytesPerLine()
@@ -44,8 +57,7 @@ def grab_logical(x: int, y: int, width: int, height: int) -> tuple[list[list[tup
                 for col in range(image.width())
             ]
         )
-    scale = image.width() / wanted.width()
-    return pixels, wanted, scale if scale > 0 else 1.0
+    return pixels
 
 
 def _channel(value: int | bytes) -> int:

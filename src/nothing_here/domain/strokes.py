@@ -48,7 +48,8 @@ def stroke_rows(pixels: list[list[tuple[int, int, int]]]) -> list[StrokeRow]:
         x1 = max(blob.x1 for blob in members)
         y1 = max(blob.y1 for blob in members)
         heights = sorted(blob.y1 - blob.y0 for blob in members)
-        height = heights[len(heights) // 2]
+        # 外框会把行距算进去。按每一列连续墨迹的高度取中位数，才是这一行字本身。
+        height = _glyph_height(mask, x0, y0, x1, y1) or heights[len(heights) // 2]
         area = sum(blob.area for blob in members)
         ink = _ink_hex(pixels, mask, x0, y0, x1, y1)
         rows.append(StrokeRow(Box(x0, y0, x1 - x0, y1 - y0), height, ink, area))
@@ -79,6 +80,7 @@ def assess_image(
     previous: Look | None,
     entry: Look,
     scale: float = 1.0,
+    rows: list[StrokeRow] | None = None,
 ) -> Outcome:
     if not pixels or not pixels[0]:
         return interpret(
@@ -94,7 +96,7 @@ def assess_image(
         )
     factor = scale if scale > 0 else 1.0
     limit = max(1, round(SEARCH_LIMIT * factor))
-    chosen = choose_row(stroke_rows(pixels), widget, limit)
+    chosen = choose_row(rows if rows is not None else stroke_rows(pixels), widget, limit)
     background = region_color(pixels, widget)
     if chosen is None:
         return interpret(
@@ -182,6 +184,25 @@ def region_color(pixels: list[list[tuple[int, int, int]]], box: Box) -> tuple[in
             blue += pixel[2]
             count += 1
     return (red // count, green // count, blue // count)
+
+
+def _glyph_height(mask: list[list[bool]], x0: int, y0: int, x1: int, y1: int) -> int:
+    runs: list[int] = []
+    for x in range(x0, x1):
+        run = 0
+        for y in range(y0, y1):
+            if mask[y][x]:
+                run += 1
+                continue
+            if run >= 4:
+                runs.append(run)
+            run = 0
+        if run >= 4:
+            runs.append(run)
+    if not runs:
+        return 0
+    runs.sort()
+    return runs[len(runs) // 2]
 
 
 def _ink_mask(pixels: list[list[tuple[int, int, int]]]) -> list[list[bool]]:
