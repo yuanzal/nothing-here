@@ -36,9 +36,20 @@ def grab_logical(x: int, y: int, width: int, height: int) -> tuple[list[list[tup
         start = row * stride
         pixels.append(
             [
-                (raw[start + col * 4 + 2], raw[start + col * 4 + 1], raw[start + col * 4])
+                (
+                    _channel(raw[start + col * 4 + 2]),
+                    _channel(raw[start + col * 4 + 1]),
+                    _channel(raw[start + col * 4]),
+                )
                 for col in range(image.width())
             ]
         )
     scale = image.width() / wanted.width()
     return pixels, wanted, scale if scale > 0 else 1.0
+
+
+def _channel(value: int | bytes) -> int:
+    # PyQt6 的 QImage.bits() 按下标取出的是长度为 1 的 bytes，不是整数。
+    if isinstance(value, int):
+        return value
+    return value[0]
