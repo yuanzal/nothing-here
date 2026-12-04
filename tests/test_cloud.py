@@ -118,6 +118,31 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(home.status_code, 200)
         self.assertIn("Nothing Here", home.text)
 
+    def test_desktop_pack_put_get_apply(self) -> None:
+        from nothing_here.storage.db import AppState, Store
+        from nothing_here.storage.snapshot import apply_snapshot, pack_snapshot
+
+        local = Store(Path(self._folder.name) / "study.db")
+        local.save_state(AppState(hidden=False, active_source="cet4", word="alpha", daily_goal=8))
+        local.record("alpha", True)
+        local.add_book("笔记", "正文")
+        packed = pack_snapshot(local)
+        created = self.client.post(
+            "/api/register", json={"email": "desk@example.com", "password": "secret123"}
+        )
+        headers = {"Authorization": f"Bearer {created.json()['token']}"}
+        put = self.client.put("/api/snapshot", headers=headers, json=packed)
+        self.assertEqual(put.status_code, 200)
+        got = self.client.get("/api/snapshot", headers=headers)
+        other = Store(Path(self._folder.name) / "other.db")
+        apply_snapshot(other, got.json())
+        self.assertEqual(other.load_state().active_source, "cet4")
+        self.assertEqual(other.all_progress()["alpha"], (1, 1))
+        self.assertEqual(other.list_books()[0].title, "笔记")
+        self.assertEqual(other.read_book_text(other.list_books()[0].book_id), "正文")
+        local.close()
+        other.close()
+
 
 if __name__ == "__main__":
     unittest.main()

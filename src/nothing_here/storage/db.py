@@ -12,6 +12,7 @@ from typing import Optional
 from nothing_here.domain.loaf import CURRENCIES, DEFAULT_GOODS, Good
 from nothing_here.domain.read import disambiguate_title
 from nothing_here.domain.spell import MISS_LIMIT
+from nothing_here.cloud.client import default_cloud_api
 from nothing_here.input.hotkey import DEFAULT_HIDE_HOTKEY, parse_hotkey
 
 
@@ -74,6 +75,17 @@ class LoafRecord:
     board: Optional[tuple[int, int, int, int]] = None
     loafed_day: str = ""
     loafed_seconds: int = 0
+
+
+@dataclass(frozen=True)
+class CloudSession:
+    email: str = ""
+    token: str = ""
+    api: str = ""
+
+    @property
+    def logged_in(self) -> bool:
+        return bool(self.token)
 
 
 @dataclass(frozen=True)
@@ -210,6 +222,13 @@ class Store:
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 attempted_on TEXT NOT NULL DEFAULT '',
                 rates_json TEXT NOT NULL DEFAULT '{}'
+            );
+
+            CREATE TABLE IF NOT EXISTS cloud_session (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                email TEXT NOT NULL DEFAULT '',
+                token TEXT NOT NULL DEFAULT '',
+                api TEXT NOT NULL DEFAULT 'http://127.0.0.1:8787'
             );
             """
         )
@@ -927,6 +946,153 @@ class Store:
             ),
         )
         self._conn.commit()
+
+    def load_cloud(self) -> CloudSession:
+        row = self._conn.execute(
+            "SELECT email, token, api FROM cloud_session WHERE id = 1"
+        ).fetchone()
+        api = default_cloud_api()
+        if row is None:
+            return CloudSession(api=api)
+        stored = str(row[2] or "").strip().rstrip("/")
+        return CloudSession(
+            email=str(row[0] or ""),
+            token=str(row[1] or ""),
+            api=stored or api,
+        )
+
+    def save_cloud(self, session: CloudSession) -> None:
+        api = (session.api or default_cloud_api()).rstrip("/")
+        self._conn.execute(
+            """
+            INSERT INTO cloud_session(id, email, token, api)
+            VALUES (1, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                email = excluded.email,
+                token = excluded.token,
+                api = excluded.api
+            """,
+            (session.email.strip().lower(), session.token, api),
+        )
+        self._conn.commit()
+
+    def replace_learning(self, payload: dict) -> None:
+        books = list(payload.get("books") or [])
+        keep = {str(book["book_id"]) for book in books}
+        folder = self.path.parent / "books"
+        folder.mkdir(parents=True, exist_ok=True)
+        existing = self.list_books()
+        with self._conn:
+            self._conn.execute("DELETE FROM progress")
+            self._conn.executemany(
+                "INSERT INTO progress(word, correct, reviews) VALUES (?, ?, ?)",
+                [
+                    (str(row["word"]), int(row["correct"]), int(row["reviews"]))
+                    for row in payload.get("progress") or []
+                ],
+            )
+            self._conn.execute("DELETE FROM slain")
+            self._conn.executemany(
+                "INSERT INTO slain(word, slain_at) VALUES (?, ?)",
+                [
+                    (str(row["word"]), int(row["slain_at"]))
+                    for row in payload.get("slain") or []
+                ],
+            )
+            for book in existing:
+                if book.book_id not in keep:
+                    path = Path(book.path).resolve()
+                    root = folder.resolve()
+                    if path.parent == root:
+                        path.unlink(missing_ok=True)
+                    self._conn.execute("DELETE FROM books WHERE id = ?", (book.book_id,))
+            for book in books:
+                book_id = str(book["book_id"])
+                path = folder / f"{book_id}.txt"
+                path.write_text(str(book.get("text") or ""), encoding="utf-8")
+                offset = max(0, int(book.get("offset") or 0))
+                imported_at = max(0, int(book.get("imported_at") or 0))
+                self._conn.execute(
+                    """
+                    INSERT INTO books(id, title, path, imported_at, offset)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        title = excluded.title,
+                        path = excluded.path,
+                        imported_at = excluded.imported_at,
+                        offset = excluded.offset
+                    """,
+                    (
+                        book_id,
+                        str(book.get("title") or "未命名")[:200],
+                        str(path),
+                        imported_at,
+                        offset,
+                    ),
+                )
+            daily = payload.get("daily") or {}
+            self._conn.execute(
+                """
+                INSERT INTO daily_state(
+                    id, day, collected, queue, phase,
+                    spell_mode, spell_cooldown, spell_mute, spell_tray,
+                    spell_misses, spell_example_open
+                )
+                VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    day = excluded.day,
+                    collected = excluded.collected,
+                    queue = excluded.queue,
+                    phase = excluded.phase,
+                    spell_mode = excluded.spell_mode,
+                    spell_cooldown = excluded.spell_cooldown,
+                    spell_mute = excluded.spell_mute,
+                    spell_tray = excluded.spell_tray,
+                    spell_misses = excluded.spell_misses,
+                    spell_example_open = excluded.spell_example_open
+                """,
+                (
+                    str(daily.get("day") or ""),
+                    json.dumps(list(daily.get("collected") or []), ensure_ascii=False),
+                    json.dumps(list(daily.get("queue") or []), ensure_ascii=False),
+                    int(daily.get("phase") or 0),
+                    str(daily.get("spell_mode") or "normal"),
+                    int(daily.get("spell_cooldown") or 0),
+                    1 if daily.get("spell_mute") else 0,
+                    1 if daily.get("spell_tray") else 0,
+                    int(daily.get("spell_misses") or 0),
+                    1 if daily.get("spell_example_open") else 0,
+                ),
+            )
+            current = self._conn.execute("SELECT id FROM app_state WHERE id = 1").fetchone()
+            source = str(payload.get("active_source") or "ielts")
+            word = payload.get("word")
+            goal = int(payload.get("daily_goal") or 10)
+            current_book = payload.get("current_book")
+            if current is None:
+                self._conn.execute(
+                    """
+                    INSERT INTO app_state(
+                        id, hidden, active_source, slot1, floating, daily_goal,
+                        style_preset, surface_id, button_preset, hide_hotkey,
+                        current_book
+                    )
+                    VALUES (1, 0, ?, ?, 0, ?, 'light', 'word', 'light', ?, ?)
+                    """,
+                    (source, word, goal, DEFAULT_HIDE_HOTKEY, current_book),
+                )
+            else:
+                self._conn.execute(
+                    """
+                    UPDATE app_state SET
+                        active_source = ?,
+                        slot1 = ?,
+                        daily_goal = ?,
+                        current_book = ?
+                    WHERE id = 1
+                    """,
+                    (source, word, goal, current_book),
+                )
 
 
 def _migrate_current(
