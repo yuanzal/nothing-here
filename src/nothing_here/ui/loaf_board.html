@@ -23,11 +23,10 @@
   body { padding: 28px 32px 40px; }
   h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.18em; }
   .mast {
-    display: grid; grid-template-columns: 28px 1fr auto; align-items: baseline; gap: 12px;
+    display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 12px;
     border-bottom: 2px solid var(--fg); padding-bottom: 8px;
   }
   .no { color: var(--accent); font-weight: 700; font-size: 13px; }
-  .sub { margin: 8px 0 0; font-size: 12px; letter-spacing: 0.04em; }
   .hero {
     display: grid; grid-template-columns: 1.4fr 0.7fr; gap: 28px; align-items: end;
     padding: 20px 0 14px; border-bottom: 1px solid var(--fg);
@@ -105,11 +104,9 @@
 </head>
 <body>
   <header class="mast">
-    <span class="no">01</span>
     <h1>摸鱼看板</h1>
     <span id="phase">今日进度 0%</span>
   </header>
-  <div class="sub">今日累计按上班时钟现算 · 摸鱼时长只计卡片开着的时候</div>
   <section class="hero">
     <div>
       <div class="kicker" id="cd-label">距离今天下班还有</div>
@@ -122,10 +119,10 @@
     </div>
   </section>
   <section class="sec">
-    <div class="sec-h"><strong><span class="no">02</span>　今日两套计时</strong><span>同一日薪，两种走法</span></div>
+    <div class="sec-h"><strong><span class="no">01</span>　今日情况</strong></div>
     <div class="money-row">
       <div>
-        <div class="kicker">上班时钟 · 今日累计</div>
+        <div class="kicker">今日累计</div>
         <div class="yuan" id="today">—</div>
       </div>
       <div class="stack">
@@ -142,9 +139,9 @@
     <div class="compare"><span class="kicker">已摸鱼时长</span><span class="num" id="loaf-today">—</span></div>
   </section>
   <section class="sec">
-    <div class="sec-h"><strong><span class="no">03</span>　本月按日</strong><span>满格是当前日薪</span></div>
+    <div class="sec-h"><strong><span class="no">02</span>　本月情况</strong><span>日薪为满格基准</span></div>
     <svg class="month" id="month-chart" role="img" aria-label="本月每日上班时钟与摸鱼时长"></svg>
-    <div class="chart-cap"><i class="swatch"></i>上班时钟<i class="swatch red"></i>摸鱼时长 · 满格是当前日薪，空位是还没到的日子</div>
+    <div class="chart-cap"><i class="swatch"></i>上班时钟<i class="swatch red"></i>摸鱼时长</div>
     <div class="good-line" id="goods-card">
       <div>
         <div class="kicker" id="good-name">实物</div>
@@ -164,7 +161,7 @@
     </div>
   </section>
   <form class="panel" id="pay-form">
-    <div class="head"><strong><span class="no">04</span>　工作状态</strong><span class="kicker">改完即保存</span></div>
+    <div class="head"><strong><span class="no">03</span>　工作状态</strong></div>
     <div class="fields">
       <div><label>收入方式</label>
         <select name="pay_mode"><option value="daily">按日薪</option><option value="monthly">按月薪</option></select></div>
@@ -179,7 +176,7 @@
     </div>
   </form>
   <div class="panel">
-    <div class="head"><strong><span class="no">05</span>　实物</strong><button type="button" id="add-good">添加</button></div>
+    <div class="head"><strong><span class="no">04</span>　实物</strong><button type="button" id="add-good">添加</button></div>
     <div id="goods-list"></div>
     <button type="button" class="danger" id="clear">清除摸鱼记录</button>
   </div>
