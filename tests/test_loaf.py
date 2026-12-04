@@ -370,7 +370,10 @@ class SkinTests(unittest.TestCase):
     def test_plain_is_the_only_skin_and_unknown_ids_fall_back(self) -> None:
         plain = skin_for("plain")
         self.assertEqual(plain.label, "极简无痕")
-        self.assertEqual([mode.mode_id for mode in plain.color_modes], ["light", "dark", "custom"])
+        self.assertEqual(
+            [mode.mode_id for mode in plain.color_modes],
+            ["light", "dark", "custom", "chameleon"],
+        )
         self.assertIs(skin_for("cute"), plain)
         self.assertLessEqual(plain.strip_metrics.pad_x, 12)
         self.assertEqual(plain.strip_metrics.min_width, 1)

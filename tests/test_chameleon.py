@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from nothing_here.storage.db import AppState, Store
+from nothing_here.ui.style import LIGHT, palette_for
 from nothing_here.domain.chameleon import (
     MONO,
     SANS,
@@ -192,3 +193,12 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(loaded.strip_ink, "#778899")
         self.assertEqual(loaded.strip_px, 14)
         self.assertEqual(loaded.strip_font, "mono")
+
+
+class PaletteTests(unittest.TestCase):
+    def test_chameleon_uses_the_sampled_ink_and_keeps_the_button_wash(self) -> None:
+        palette = palette_for("chameleon", "#336699", None, None, "light")
+        self.assertEqual(palette.word, "#336699")
+        self.assertEqual(palette.button_fg, "#336699")
+        self.assertEqual(palette.known_bg, LIGHT.known_bg)
+        self.assertEqual(palette.fill, (0, 0, 0, 0))

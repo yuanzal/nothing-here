@@ -95,6 +95,7 @@ class Box:
 class FontReport:
     name: str
     box: Box
+    text: str = ""
 
 
 @dataclass(frozen=True)

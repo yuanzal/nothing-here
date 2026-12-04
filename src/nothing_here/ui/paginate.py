@@ -13,14 +13,17 @@ def page_starts(
     height: int,
     pixel_size: int,
     line_ratio: float,
+    *,
+    family: str = "Microsoft YaHei",
+    fallback: str = "Microsoft YaHei",
 ) -> tuple[int, ...]:
     """每一页第一个字符在正文中的下标。空文本只有第 0 页。"""
     if not text:
         return (0,)
     capacity = _line_capacity(height, pixel_size, line_ratio)
     width = max(1, width)
-    regular = _font(pixel_size, bold=False)
-    bold = _font(pixel_size, bold=True)
+    regular = _font(pixel_size, bold=False, family=family, fallback=fallback)
+    bold = _font(pixel_size, bold=True, family=family, fallback=fallback)
     starts = [0]
     cursor = 0
     length = len(text)
@@ -41,6 +44,9 @@ def page_lines(
     end: int,
     width: int,
     pixel_size: int,
+    *,
+    family: str = "Microsoft YaHei",
+    fallback: str = "Microsoft YaHei",
 ) -> list[tuple[str, bool]]:
     """当前页要画的行：(文字, 是否章标题)。空行是 `("", False)`。"""
     if start < 0:
@@ -49,8 +55,8 @@ def page_lines(
     if start >= end:
         return []
     width = max(1, width)
-    regular = _font(pixel_size, bold=False)
-    bold = _font(pixel_size, bold=True)
+    regular = _font(pixel_size, bold=False, family=family, fallback=fallback)
+    bold = _font(pixel_size, bold=True, family=family, fallback=fallback)
     lines: list[tuple[str, bool]] = []
     cursor = start
     while cursor < end:
@@ -167,8 +173,14 @@ def _layout_paragraph(paragraph: str, width: int, font: QFont) -> list[tuple[int
     return lines
 
 
-def _font(pixel_size: int, bold: bool) -> QFont:
-    font = QFont("Microsoft YaHei")
+def _font(
+    pixel_size: int,
+    bold: bool,
+    family: str = "Microsoft YaHei",
+    fallback: str = "Microsoft YaHei",
+) -> QFont:
+    font = QFont(family)
+    font.setFamilies([family, fallback, "Microsoft YaHei"])
     font.setPixelSize(max(1, pixel_size))
     if bold:
         font.setWeight(QFont.Weight.Bold)

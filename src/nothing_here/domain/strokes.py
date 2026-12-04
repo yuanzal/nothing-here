@@ -78,6 +78,7 @@ def assess_image(
     scores: dict[str, float] | None,
     previous: Look | None,
     entry: Look,
+    scale: float = 1.0,
 ) -> Outcome:
     if not pixels or not pixels[0]:
         return interpret(
@@ -91,7 +92,9 @@ def assess_image(
             entry=entry,
             failed=True,
         )
-    chosen = choose_row(stroke_rows(pixels), widget, SEARCH_LIMIT)
+    factor = scale if scale > 0 else 1.0
+    limit = max(1, round(SEARCH_LIMIT * factor))
+    chosen = choose_row(stroke_rows(pixels), widget, limit)
     background = region_color(pixels, widget)
     if chosen is None:
         return interpret(
@@ -106,7 +109,7 @@ def assess_image(
             failed=False,
         )
     return interpret(
-        height=chosen.height,
+        height=max(1, round(chosen.height / factor)),
         ink=chosen.ink,
         box=chosen.box,
         background=background,
@@ -116,6 +119,47 @@ def assess_image(
         entry=entry,
         failed=False,
     )
+
+
+def crop_ink(pixels: list[list[tuple[int, int, int]]], box: Box) -> list[list[bool]]:
+    if not pixels or not pixels[0]:
+        return []
+    height = len(pixels)
+    width = len(pixels[0])
+    x0 = max(0, box.x)
+    y0 = max(0, box.y)
+    x1 = min(width, box.x + max(0, box.w))
+    y1 = min(height, box.y + max(0, box.h))
+    if x0 >= x1 or y0 >= y1:
+        return []
+    cropped = [row[x0:x1] for row in pixels[y0:y1]]
+    return _ink_mask(cropped)
+
+
+def ink_profile(mask: list[list[bool]], buckets: int = 24) -> list[float]:
+    if buckets <= 0:
+        return []
+    if not mask or not mask[0]:
+        return [0.0] * buckets
+    height = len(mask)
+    width = len(mask[0])
+    columns = [
+        sum(1 for y in range(height) if mask[y][x]) / height
+        for x in range(width)
+    ]
+    profile: list[float] = []
+    for index in range(buckets):
+        start = int(index * width / buckets)
+        end = max(start + 1, int((index + 1) * width / buckets))
+        chunk = columns[start:end] or [0.0]
+        profile.append(sum(chunk) / len(chunk))
+    return profile
+
+
+def profile_score(left: list[float], right: list[float]) -> float:
+    if not left or len(left) != len(right):
+        return 0.0
+    return 1.0 - sum(abs(a - b) for a, b in zip(left, right)) / len(left)
 
 
 def region_color(pixels: list[list[tuple[int, int, int]]], box: Box) -> tuple[int, int, int]:

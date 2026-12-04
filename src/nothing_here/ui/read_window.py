@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from nothing_here.domain.chameleon import families
 from nothing_here.domain.read import page_of
 from nothing_here.ui.paginate import page_lines, page_starts
 from nothing_here.ui.skins import Skin, skin_for
@@ -118,6 +119,8 @@ class _Page(QWidget):
         self._pixel_size = 16
         self._line_h = 24
         self._color = "#1C1C1C"
+        self._family = "Microsoft YaHei"
+        self._fallback = "Microsoft YaHei"
 
     def set_lines(
         self,
@@ -134,13 +137,18 @@ class _Page(QWidget):
         self._empty = empty
         self.update()
 
+    def set_face(self, family: str, fallback: str) -> None:
+        self._family = family
+        self._fallback = fallback
+        self.update()
+
     def paintEvent(self, event) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QColor(self._color))
         if self._empty:
-            font = _font(self._pixel_size, bold=False)
+            font = _font(self._pixel_size, bold=False, family=self._family, fallback=self._fallback)
             painter.setFont(font)
             painter.drawText(
                 self.rect(),
@@ -150,7 +158,7 @@ class _Page(QWidget):
             return
         y = 0
         for text, heading in self._lines:
-            font = _font(self._pixel_size, heading)
+            font = _font(self._pixel_size, heading, family=self._family, fallback=self._fallback)
             painter.setFont(font)
             baseline = y + QFontMetrics(font).ascent()
             painter.drawText(0, baseline, text)
@@ -173,6 +181,9 @@ class ReadWindow(QWidget):
         self._press_origin = (0, 0)
         self._palette = LIGHT
         self._skin: Skin = skin_for("plain")
+        self._latin = "Microsoft YaHei"
+        self._cjk = "Microsoft YaHei"
+        self._chrome_px = 13
         self._empty = True
         self._box = READ_CARD_SIZE["medium"]
         self.apply_layer(False)
@@ -236,9 +247,20 @@ class ReadWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
+    def apply_metrics(self, px: int | None, category: str | None) -> None:
+        if px is None or category is None:
+            self._latin = "Microsoft YaHei"
+            self._cjk = "Microsoft YaHei"
+            self._chrome_px = 13
+        else:
+            self._latin, self._cjk = families(category)
+            self._chrome_px = px
+        self._page.set_face(self._cjk, self._latin)
+        self.apply_palette(self._palette)
+
     def apply_palette(self, palette: CardPalette) -> None:
         self._palette = palette
-        style = _button_style(palette.known_bg, palette.button_fg)
+        style = _button_style(palette.known_bg, palette.button_fg, self._chrome_px, self._cjk)
         for button in (self._prev, self._next, self._prev_chapter, self._next_chapter, self._layer):
             button.setStyleSheet(style)
         self._page.set_lines(
@@ -298,7 +320,15 @@ class ReadWindow(QWidget):
 
     def measure_pages(self, text: str, pixel_size: int, line_ratio: float) -> tuple[int, ...]:
         width, height = self.text_viewport()
-        return page_starts(text, width, height, pixel_size, line_ratio)
+        return page_starts(
+            text,
+            width,
+            height,
+            pixel_size,
+            line_ratio,
+            family=self._cjk,
+            fallback=self._latin,
+        )
 
     def show_empty(self, pixel_size: int, line_ratio: float) -> None:
         self._empty = True
@@ -320,7 +350,15 @@ class ReadWindow(QWidget):
         start = starts[index] if starts else 0
         end = starts[index + 1] if index + 1 < len(starts) else len(text)
         width, _height = self.text_viewport()
-        lines = page_lines(text, start, end, width, pixel_size)
+        lines = page_lines(
+            text,
+            start,
+            end,
+            width,
+            pixel_size,
+            family=self._cjk,
+            fallback=self._latin,
+        )
         line_h = max(1, int(round(pixel_size * line_ratio)))
         self._page.set_lines(lines, pixel_size, line_h, self._palette.word, False)
 
@@ -371,15 +409,26 @@ def _button_at(origin: QWidget, pos: QPoint) -> QPushButton | None:
     return None
 
 
-def _font(pixel_size: int, bold: bool) -> QFont:
-    font = QFont("Microsoft YaHei")
+def _font(
+    pixel_size: int,
+    bold: bool,
+    family: str = "Microsoft YaHei",
+    fallback: str = "Microsoft YaHei",
+) -> QFont:
+    font = QFont(family)
+    font.setFamilies([family, fallback, "Microsoft YaHei"])
     font.setPixelSize(max(1, pixel_size))
     if bold:
         font.setWeight(QFont.Weight.Bold)
     return font
 
 
-def _button_style(background: tuple[int, int, int, int], foreground: str) -> str:
+def _button_style(
+    background: tuple[int, int, int, int],
+    foreground: str,
+    px: int = 13,
+    family: str = "Microsoft YaHei",
+) -> str:
     red, green, blue, alpha = background
     fill = f"rgba({red}, {green}, {blue}, {alpha})"
     hover_alpha = min(255, alpha + 50)
@@ -391,8 +440,8 @@ def _button_style(background: tuple[int, int, int, int], foreground: str) -> str
             border: none;
             border-radius: 6px;
             padding: 6px 0;
-            font-family: 'Microsoft YaHei';
-            font-size: 13px;
+            font-family: '{family}';
+            font-size: {max(1, px)}px;
         }}
         QPushButton:hover {{
             background: {hover};

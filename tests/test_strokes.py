@@ -1,7 +1,7 @@
 import unittest
 
 from nothing_here.domain.chameleon import SEARCH_LIMIT, Box, entry_look
-from nothing_here.domain.strokes import assess_image, choose_row, stroke_rows
+from nothing_here.domain.strokes import assess_image, choose_row, ink_profile, profile_score, stroke_rows
 
 
 def _canvas(width: int, height: int, color: tuple[int, int, int] = (255, 255, 255)):
@@ -79,3 +79,24 @@ class StrokeRowTests(unittest.TestCase):
         self.assertEqual(outcome.px, 12)
         self.assertEqual(outcome.ink, "#141414")
         self.assertEqual(outcome.category, "sans")
+
+    def test_scale_turns_device_pixels_back_into_logical_size(self) -> None:
+        image = _canvas(90, 40)
+        _bars(image, 40, 4, count=4, height=24)
+        outcome = assess_image(
+            image,
+            Box(0, 0, 20, 40),
+            report=None,
+            scores=None,
+            previous=None,
+            entry=entry_look("light", None, 16),
+            scale=2,
+        )
+        self.assertEqual(outcome.px, 12)
+
+    def test_identical_profiles_score_higher_than_a_blank(self) -> None:
+        mask = [[x % 2 == 0 for x in range(8)] for _ in range(4)]
+        blank = [[False for _ in range(8)] for _ in range(4)]
+        same = profile_score(ink_profile(mask), ink_profile(mask))
+        other = profile_score(ink_profile(mask), ink_profile(blank))
+        self.assertGreater(same, other)

@@ -10,11 +10,16 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import QObject, QRect, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QPoint, QRect, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from nothing_here import __version__
+from nothing_here.desktop.font_probe import probe_point
+from nothing_here.desktop.grab import grab_logical
 from nothing_here.desktop.host import DesktopHost, layer_matches
+from nothing_here.domain.chameleon import SEARCH_LIMIT, Box, FontReport, Look, entry_look
+from nothing_here.domain.strokes import assess_image, crop_ink
 from nothing_here.domain.formats import SUPPORTED_SUFFIXES, dialog_filter, extract_book_text
 from nothing_here.domain.loaf import (
     Good,
@@ -66,6 +71,7 @@ from nothing_here.storage.snapshot import SnapshotError, apply_snapshot, pack_sn
 from nothing_here.ui.app_mark import app_icon
 from nothing_here.ui.card_window import CardWindow, Face
 from nothing_here.ui.read_window import READ_CARD_SIZE, READ_FONT_PX, READ_LEADING, ReadWindow
+from nothing_here.ui.font_match import category_scores
 from nothing_here.ui.skins import skin_for
 from nothing_here.ui.hotkey_dialog import HotkeyDialog
 from nothing_here.ui.login_dialog import LoginDialog
@@ -156,6 +162,16 @@ class App(QObject):
         self._fill_color = persisted.fill_color
         self._fill_alpha = persisted.fill_alpha
         self._button_preset = persisted.button_preset
+        self._entry_preset = persisted.entry_preset
+        self._entry_text = persisted.entry_text
+        self._entry_button = persisted.entry_button
+        self._card_ink = persisted.card_ink
+        self._card_px = persisted.card_px
+        self._card_font = persisted.card_font
+        self._strip_ink = persisted.strip_ink
+        self._strip_px = persisted.strip_px
+        self._strip_font = persisted.strip_font
+        self._sampling = False
         self._surface_id = persisted.surface_id if persisted.surface_id in ("word", "read") else "word"
         self._read_origin = persisted.read_origin
         self._read_card = persisted.read_card
@@ -292,6 +308,9 @@ class App(QObject):
         self._apply_loaf()
         self._ensure_rates()
         self._loaf_timer.start()
+        self._watch_screens()
+        if self._style_preset == "chameleon":
+            QTimer.singleShot(0, self._sample_chameleon)
         if self._cloud.logged_in:
             self._cloud_timer.start()
             QTimer.singleShot(1500, self._auto_push)
@@ -332,6 +351,7 @@ class App(QObject):
         self._tray.set_card_hidden(False)
         self._sync_loaf_watch()
         self._persist()
+        self._sample_chameleon("card")
 
     def hide_cards(self) -> None:
         self._hidden = True
@@ -425,6 +445,7 @@ class App(QObject):
             self._open_loaf()
         self._sync_layer_controls()
         self._persist()
+        self._sample_chameleon()
 
     def toggle_visibility(self) -> None:
         if self._suppressed:
@@ -544,11 +565,22 @@ class App(QObject):
         self._persist()
 
     def choose_style_preset(self, preset: str) -> None:
-        if preset not in ("light", "dark"):
+        if preset not in ("light", "dark", "chameleon"):
             self._sync_style_tray()
             return
         if self._style_preset == preset:
             self._sync_style_tray()
+            return
+        if preset == "chameleon":
+            if self._style_preset != "chameleon":
+                self._entry_preset = self._style_preset if self._style_preset in ("light", "dark", "custom") else "light"
+                self._entry_text = self._text_color
+                self._entry_button = self._button_preset if self._button_preset in ("light", "dark") else "light"
+            self._style_preset = "chameleon"
+            self._sync_style_tray()
+            self._apply_style()
+            self._persist()
+            self._sample_chameleon()
             return
         self._style_preset = preset
         self._button_preset = preset
@@ -857,7 +889,7 @@ class App(QObject):
                 datetime.now(),
                 self._goods,
                 self._day_closes,
-                board_theme(self._style_preset, self._text_color, self._button_preset),
+                board_theme(*self._board_colors()),
                 self._fx_rates,
                 self._loaf_watch.loafed_seconds,
                 self._loaf_spans,
@@ -1308,6 +1340,7 @@ class App(QObject):
             self._origin = origin
         if persist:
             self._persist()
+            self._sample_chameleon("card")
 
     def _sync_loaf(self) -> None:
         self._sync_loaf_tray()
@@ -1325,7 +1358,8 @@ class App(QObject):
         if self._loaf is not None and not layer_matches(self._loaf, self._floating):
             self._close_loaf()
         if self._loaf is None:
-            self._open_loaf()
+            if self._open_loaf():
+                self._sample_chameleon("strip")
             return
         self._dress(self._loaf)
         self._loaf.show()
@@ -1405,6 +1439,7 @@ class App(QObject):
         self._loaf_origin = self._host.move(self._loaf, x, y)
         if persist:
             self._persist_loaf()
+            self._sample_chameleon("strip")
 
     def _default_loaf_origin(self) -> tuple[int, int]:
         work = self._host.work_rect()
@@ -1495,6 +1530,15 @@ class App(QObject):
                 fill_alpha=self._fill_alpha,
                 surface_id=self._surface_id,
                 button_preset=self._button_preset,
+                entry_preset=self._entry_preset,
+                entry_text=self._entry_text,
+                entry_button=self._entry_button,
+                card_ink=self._card_ink,
+                card_px=self._card_px,
+                card_font=self._card_font,
+                strip_ink=self._strip_ink,
+                strip_px=self._strip_px,
+                strip_font=self._strip_font,
                 read_origin=self._read_origin,
                 read_card=self._read_card,
                 read_font=self._read_font,
@@ -1578,24 +1622,133 @@ class App(QObject):
         )
 
     def _dress(self, widget) -> None:
+        kind = "strip" if isinstance(widget, WageStrip) else "card"
         widget.apply_skin(skin_for(self._skin_id))
-        widget.apply_palette(self._palette())
+        widget.apply_palette(self._palette(kind))
+        px, font = self._metrics(kind)
+        widget.apply_metrics(px, font)
 
     def _apply_style(self) -> None:
         if self._card is not None:
             self._dress(self._card)
+            if isinstance(self._card, ReadWindow) and self._view is ViewState.VISIBLE:
+                self._render_read()
         if self._loaf is not None:
             self._dress(self._loaf)
         self._push_board()
 
-    def _palette(self):
+    def _palette(self, kind: str = "card"):
+        text = self._text_color
+        if self._style_preset == "chameleon":
+            ink = self._strip_ink if kind == "strip" else self._card_ink
+            text = ink or entry_look(self._entry_preset, self._entry_text, 16).ink
         return skin_for(self._skin_id).palette(
             self._style_preset,
-            self._text_color,
+            text,
             self._fill_color,
             self._fill_alpha,
             self._button_preset,
         )
+
+    def _metrics(self, kind: str) -> tuple[Optional[int], Optional[str]]:
+        if self._style_preset != "chameleon":
+            return None, None
+        if kind == "strip":
+            return self._strip_px, self._strip_font
+        return self._card_px, self._card_font
+
+    def _board_colors(self) -> tuple[str, Optional[str], str]:
+        if self._style_preset == "chameleon":
+            return self._entry_preset, self._entry_text, self._entry_button
+        return self._style_preset, self._text_color, self._button_preset
+
+    def _read_pixel(self) -> int:
+        if self._style_preset == "chameleon" and self._card_px:
+            return self._card_px
+        return READ_FONT_PX.get(self._read_font, 16)
+
+    def _watch_screens(self) -> None:
+        app = QGuiApplication.instance()
+        if app is None:
+            return
+        app.screenAdded.connect(self._hook_screen)
+        for screen in app.screens():
+            self._hook_screen(screen)
+
+    def _hook_screen(self, screen) -> None:
+        screen.geometryChanged.connect(self._on_screen_geometry)
+
+    def _on_screen_geometry(self, *_args) -> None:
+        if self._style_preset == "chameleon":
+            QTimer.singleShot(0, self._sample_chameleon)
+
+    def _sample_chameleon(self, which: str = "both") -> None:
+        if self._style_preset != "chameleon" or self._sampling:
+            return
+        targets = []
+        if which in ("both", "card") and self._card is not None and self._card.isVisible():
+            targets.append(("card", self._card))
+        if which in ("both", "strip") and self._loaf is not None and self._loaf.isVisible():
+            targets.append(("strip", self._loaf))
+        if not targets:
+            return
+        self._sampling = True
+        hidden = []
+        try:
+            rects = {kind: _widget_rect(widget) for kind, widget in targets}
+            for widget in (self._card, self._loaf):
+                if widget is not None and widget.isVisible():
+                    self._host.conceal(widget)
+                    hidden.append(widget)
+            QApplication.processEvents()
+            for kind, _widget in targets:
+                self._sample_rect(kind, rects[kind])
+        finally:
+            for widget in hidden:
+                self._host.reveal(widget)
+            self._sampling = False
+        self._apply_style()
+        self._persist()
+
+    def _sample_rect(self, kind: str, rect: tuple[int, int, int, int]) -> None:
+        x, y, width, height = rect
+        previous = _stored_look(self, kind)
+        entry = entry_look(self._entry_preset, self._entry_text, self._read_pixel())
+        grabbed = grab_logical(
+            x - SEARCH_LIMIT,
+            y - SEARCH_LIMIT,
+            width + SEARCH_LIMIT * 2,
+            height + SEARCH_LIMIT * 2,
+        )
+        if grabbed is None:
+            outcome = assess_image(
+                None,
+                Box(0, 0, 1, 1),
+                report=None,
+                scores=None,
+                previous=previous,
+                entry=entry,
+            )
+            _remember(self, kind, outcome)
+            return
+        pixels, origin, scale = grabbed
+        widget = Box(
+            round((x - origin.x()) * scale),
+            round((y - origin.y()) * scale),
+            max(1, round(width * scale)),
+            max(1, round(height * scale)),
+        )
+        report, scores = _nearby_font(pixels, widget, origin, scale)
+        outcome = assess_image(
+            pixels,
+            widget,
+            report=report,
+            scores=scores,
+            previous=previous,
+            entry=entry,
+            scale=scale,
+        )
+        _remember(self, kind, outcome)
 
     def _check_day(self) -> None:
         self._ensure_rates()
@@ -1668,7 +1821,7 @@ class App(QObject):
         if self._read_origin is not None and placed:
             self._read_origin = placed[0]
         self._host.set_click_through(card, False)
-        pixel = READ_FONT_PX.get(self._read_font, 16)
+        pixel = self._read_pixel()
         ratio = READ_LEADING.get(self._read_leading, 1.5)
         if not self._current_book:
             self._page_starts = (0,)
@@ -1691,7 +1844,7 @@ class App(QObject):
             return
         self._offset = max(0, min(new_offset, len(self._book_text)))
         self._store.set_book_offset(self._current_book, self._offset)
-        pixel = READ_FONT_PX.get(self._read_font, 16)
+        pixel = self._read_pixel()
         ratio = READ_LEADING.get(self._read_leading, 1.5)
         self._card.show_page(self._book_text, self._page_starts, self._offset, pixel, ratio)
 
@@ -1714,6 +1867,9 @@ class App(QObject):
         else:
             self._read_leading = value
         self._tray.set_read_levels(self._read_card, self._read_font, self._read_leading)
+        if kind == "font" and self._style_preset == "chameleon":
+            self._persist()
+            return
         if self._view is ViewState.VISIBLE and self._surface_id == "read":
             self._render_read()
         self._persist()
@@ -1894,6 +2050,83 @@ def _webengine_missing_text(exc: BaseException) -> str:
     if getattr(sys, "frozen", False):
         return f"摸鱼看板的网页引擎加载失败。\n{exc}"
     return "需要安装 PyQt6-WebEngine。"
+
+
+def _widget_rect(widget) -> tuple[int, int, int, int]:
+    origin = widget.mapToGlobal(QPoint(0, 0))
+    return (origin.x(), origin.y(), max(1, widget.width()), max(1, widget.height()))
+
+
+def _stored_look(app: "App", kind: str) -> Optional[Look]:
+    if kind == "strip":
+        ink, px, font = app._strip_ink, app._strip_px, app._strip_font
+    else:
+        ink, px, font = app._card_ink, app._card_px, app._card_font
+    if ink and px and font:
+        return Look(ink, px, font)
+    return None
+
+
+def _remember(app: "App", kind: str, outcome) -> None:
+    if kind == "strip":
+        app._strip_ink = outcome.ink
+        app._strip_px = outcome.px
+        app._strip_font = outcome.category
+        return
+    app._card_ink = outcome.ink
+    app._card_px = outcome.px
+    app._card_font = outcome.category
+
+
+def _nearby_font(pixels, widget: Box, origin, scale: float):
+    from nothing_here.domain.strokes import choose_row, stroke_rows
+
+    factor = scale if scale > 0 else 1.0
+    chosen = choose_row(stroke_rows(pixels), widget, max(1, round(SEARCH_LIMIT * factor)))
+    if chosen is None:
+        return None, None
+    found = probe_point(
+        round(origin.x() * factor + chosen.box.x + chosen.box.w / 2),
+        round(origin.y() * factor + chosen.box.y + chosen.box.h / 2),
+    )
+    if found is None:
+        return None, None
+    report = FontReport(found.name, _image_box(found.box, origin, factor, chosen.box), found.text)
+    scores = None
+    if found.text:
+        scores = category_scores(
+            found.text,
+            max(12, round(chosen.height / factor)),
+            crop_ink(pixels, chosen.box),
+        )
+    return report, scores
+
+
+def _image_box(box: Box, origin, scale: float, row: Box) -> Box:
+    physical = Box(
+        box.x - round(origin.x() * scale),
+        box.y - round(origin.y() * scale),
+        box.w,
+        box.h,
+    )
+    logical = Box(
+        round(box.x * scale) - round(origin.x() * scale),
+        round(box.y * scale) - round(origin.y() * scale),
+        max(1, round(box.w * scale)),
+        max(1, round(box.h * scale)),
+    )
+    if _boxes_hit(logical, row) and not _boxes_hit(physical, row):
+        return logical
+    return physical
+
+
+def _boxes_hit(left: Box, right: Box) -> bool:
+    return (
+        left.x < right.x + right.w
+        and right.x < left.x + left.w
+        and left.y < right.y + right.h
+        and right.y < left.y + left.h
+    )
 
 
 def main() -> int:

@@ -1,0 +1,44 @@
+"""抓取屏幕上一块像素。坐标是 Qt 的逻辑像素，返回的图是设备像素。"""
+
+from __future__ import annotations
+
+from PyQt6.QtCore import QPoint, QRect
+from PyQt6.QtGui import QGuiApplication, QImage
+
+
+def grab_logical(x: int, y: int, width: int, height: int) -> tuple[list[list[tuple[int, int, int]]], QRect, float] | None:
+    if width <= 0 or height <= 0:
+        return None
+    screen = QGuiApplication.screenAt(QPoint(x + width // 2, y + height // 2))
+    if screen is None:
+        screen = QGuiApplication.primaryScreen()
+    if screen is None:
+        return None
+    geo = screen.geometry()
+    wanted = QRect(x, y, width, height).intersected(geo)
+    if wanted.isEmpty():
+        return None
+    pixmap = screen.grabWindow(
+        0,
+        wanted.x() - geo.x(),
+        wanted.y() - geo.y(),
+        wanted.width(),
+        wanted.height(),
+    )
+    if pixmap.isNull() or pixmap.width() <= 0 or pixmap.height() <= 0:
+        return None
+    image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGB32)
+    raw = image.bits()
+    raw.setsize(image.height() * image.bytesPerLine())
+    stride = image.bytesPerLine()
+    pixels: list[list[tuple[int, int, int]]] = []
+    for row in range(image.height()):
+        start = row * stride
+        pixels.append(
+            [
+                (raw[start + col * 4 + 2], raw[start + col * 4 + 1], raw[start + col * 4])
+                for col in range(image.width())
+            ]
+        )
+    scale = image.width() / wanted.width()
+    return pixels, wanted, scale if scale > 0 else 1.0
