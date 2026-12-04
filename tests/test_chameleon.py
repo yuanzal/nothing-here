@@ -1,5 +1,8 @@
+import tempfile
 import unittest
+from pathlib import Path
 
+from nothing_here.storage.db import AppState, Store
 from nothing_here.domain.chameleon import (
     MONO,
     SANS,
@@ -150,3 +153,42 @@ class InterpretTests(unittest.TestCase):
         self.assertEqual(outcome.ink, "#AA5500")
         self.assertIsNone(outcome.px)
         self.assertIsNone(outcome.category)
+
+
+class StoreTests(unittest.TestCase):
+    def test_chameleon_looks_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "study.db")
+            try:
+                store.save_state(
+                    AppState(
+                        hidden=False,
+                        active_source="ielts",
+                        word="alpha",
+                        style_preset="chameleon",
+                        button_preset="dark",
+                        entry_preset="custom",
+                        entry_text="#112233",
+                        entry_button="dark",
+                        card_ink="#445566",
+                        card_px=18,
+                        card_font="serif",
+                        strip_ink="#778899",
+                        strip_px=14,
+                        strip_font="mono",
+                    )
+                )
+                loaded = store.load_state()
+            finally:
+                store.close()
+        self.assertEqual(loaded.style_preset, "chameleon")
+        self.assertEqual(loaded.button_preset, "dark")
+        self.assertEqual(loaded.entry_preset, "custom")
+        self.assertEqual(loaded.entry_text, "#112233")
+        self.assertEqual(loaded.entry_button, "dark")
+        self.assertEqual(loaded.card_ink, "#445566")
+        self.assertEqual(loaded.card_px, 18)
+        self.assertEqual(loaded.card_font, "serif")
+        self.assertEqual(loaded.strip_ink, "#778899")
+        self.assertEqual(loaded.strip_px, 14)
+        self.assertEqual(loaded.strip_font, "mono")

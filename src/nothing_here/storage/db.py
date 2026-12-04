@@ -46,6 +46,16 @@ class AppState:
     read_leading: str = "medium"
     current_book: Optional[str] = None
     hide_hotkey: str = DEFAULT_HIDE_HOTKEY
+    # 进入变色龙时的颜色方案。看板一直用它，采样还没成功时的字色也用它。
+    entry_preset: str = "light"
+    entry_text: Optional[str] = None
+    entry_button: str = "light"
+    card_ink: Optional[str] = None
+    card_px: Optional[int] = None
+    card_font: Optional[str] = None
+    strip_ink: Optional[str] = None
+    strip_px: Optional[int] = None
+    strip_font: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -281,6 +291,20 @@ class Store:
             self._conn.execute(
                 "ALTER TABLE app_state ADD COLUMN hide_hotkey TEXT NOT NULL DEFAULT 'ctrl+alt+s'"
             )
+        chameleon_columns = (
+            ("entry_preset", "TEXT NOT NULL DEFAULT 'light'"),
+            ("entry_text", "TEXT"),
+            ("entry_button", "TEXT NOT NULL DEFAULT 'light'"),
+            ("card_ink", "TEXT"),
+            ("card_px", "INTEGER"),
+            ("card_font", "TEXT"),
+            ("strip_ink", "TEXT"),
+            ("strip_px", "INTEGER"),
+            ("strip_font", "TEXT"),
+        )
+        for name, decl in chameleon_columns:
+            if name not in existing:
+                self._conn.execute(f"ALTER TABLE app_state ADD COLUMN {name} {decl}")
         daily_cols = {str(row[1]) for row in self._conn.execute("PRAGMA table_info(daily_state)")}
         daily_defaults = (
             ("spell_mode", "TEXT NOT NULL DEFAULT 'normal'"),
@@ -407,7 +431,10 @@ class Store:
                    style_preset, text_color, fill_color, fill_alpha,
                    surface_id, button_preset,
                    read_x, read_y, read_card, read_font, read_leading, current_book,
-                   hide_hotkey
+                   hide_hotkey,
+                   entry_preset, entry_text, entry_button,
+                   card_ink, card_px, card_font,
+                   strip_ink, strip_px, strip_font
             FROM app_state WHERE id = 1
             """
         ).fetchone()
@@ -440,6 +467,15 @@ class Store:
             read_leading,
             current_book,
             hide_hotkey,
+            entry_preset,
+            entry_text,
+            entry_button,
+            card_ink,
+            card_px,
+            card_font,
+            strip_ink,
+            strip_px,
+            strip_font,
         ) = row
         word, origin = _migrate_current(
             slot1,
@@ -457,6 +493,9 @@ class Store:
             surface_id,
             button_preset,
         )
+        entry = _entry_fields(entry_preset, entry_text, entry_button)
+        card_look = _look_fields(card_ink, card_px, card_font)
+        strip_look = _look_fields(strip_ink, strip_px, strip_font)
         return AppState(
             hidden=bool(hidden),
             active_source=str(active_source),
@@ -476,6 +515,15 @@ class Store:
             read_leading=_choice(read_leading, ("tight", "medium", "loose"), "medium"),
             current_book=_slot(current_book),
             hide_hotkey=parse_hotkey(hide_hotkey) or DEFAULT_HIDE_HOTKEY,
+            entry_preset=entry[0],
+            entry_text=entry[1],
+            entry_button=entry[2],
+            card_ink=card_look[0],
+            card_px=card_look[1],
+            card_font=card_look[2],
+            strip_ink=strip_look[0],
+            strip_px=strip_look[1],
+            strip_font=strip_look[2],
         )
 
     def save_state(self, state: AppState) -> None:
@@ -489,12 +537,18 @@ class Store:
                 style_preset, text_color, fill_color, fill_alpha,
                 surface_id, button_preset,
                 read_x, read_y, read_card, read_font, read_leading, current_book,
-                hide_hotkey
+                hide_hotkey,
+                entry_preset, entry_text, entry_button,
+                card_ink, card_px, card_font,
+                strip_ink, strip_px, strip_font
             )
             VALUES (
                 1, ?, ?, ?, NULL, NULL, ?, ?, NULL, NULL, NULL, NULL, ?, ?,
                 ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?
             )
             ON CONFLICT(id) DO UPDATE SET
                 hidden = excluded.hidden,
@@ -522,7 +576,16 @@ class Store:
                 read_font = excluded.read_font,
                 read_leading = excluded.read_leading,
                 current_book = excluded.current_book,
-                hide_hotkey = excluded.hide_hotkey
+                hide_hotkey = excluded.hide_hotkey,
+                entry_preset = excluded.entry_preset,
+                entry_text = excluded.entry_text,
+                entry_button = excluded.entry_button,
+                card_ink = excluded.card_ink,
+                card_px = excluded.card_px,
+                card_font = excluded.card_font,
+                strip_ink = excluded.strip_ink,
+                strip_px = excluded.strip_px,
+                strip_font = excluded.strip_font
             """,
             (
                 1 if state.hidden else 0,
@@ -540,6 +603,9 @@ class Store:
                 _choice(state.read_leading, ("tight", "medium", "loose"), "medium"),
                 state.current_book,
                 parse_hotkey(state.hide_hotkey) or DEFAULT_HIDE_HOTKEY,
+                *_entry_fields(state.entry_preset, state.entry_text, state.entry_button),
+                *_look_fields(state.card_ink, state.card_px, state.card_font),
+                *_look_fields(state.strip_ink, state.strip_px, state.strip_font),
             ),
         )
         self._conn.commit()
@@ -1131,8 +1197,11 @@ def _pair(origin: Optional[tuple[int, int]]) -> tuple[Optional[int], Optional[in
 def _stored_style(
     state: AppState,
 ) -> tuple[str, Optional[str], Optional[str], Optional[int], str, str]:
-    preset = state.style_preset if state.style_preset in ("light", "dark", "custom") else "light"
+    preset = state.style_preset if state.style_preset in ("light", "dark", "custom", "chameleon") else "light"
     surface = _surface(state.surface_id)
+    if preset == "chameleon":
+        button = state.button_preset if state.button_preset in ("light", "dark") else "light"
+        return preset, None, None, None, surface, button
     if preset in ("light", "dark"):
         return preset, None, None, None, surface, preset
     text = _hex_or_none(state.text_color)
@@ -1142,6 +1211,39 @@ def _stored_style(
     if text is None or fill is None or alpha is None:
         return "light", None, None, None, surface, "light"
     return "custom", text, fill, max(20, min(230, int(alpha))), surface, button
+
+
+def _entry_fields(
+    preset: object,
+    text: object,
+    button: object,
+) -> tuple[str, Optional[str], str]:
+    chosen = str(preset or "light")
+    if chosen not in ("light", "dark", "custom"):
+        chosen = "light"
+    ink = _hex_or_none(text) if chosen == "custom" else None
+    wash = str(button or "light")
+    if wash not in ("light", "dark"):
+        wash = "light"
+    return chosen, ink, wash
+
+
+def _look_fields(
+    ink: object,
+    px: object,
+    font: object,
+) -> tuple[Optional[str], Optional[int], Optional[str]]:
+    color = _hex_or_none(ink)
+    face = str(font) if font in ("sans", "serif", "mono") else None
+    size: Optional[int] = None
+    if px is not None and face is not None and color is not None:
+        size = max(12, min(28, int(px)))
+    elif color is None:
+        return None, None, None
+    else:
+        face = None
+        size = None
+    return color, size, face
 
 
 def _style_fields(
