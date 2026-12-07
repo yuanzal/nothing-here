@@ -23,6 +23,7 @@ from nothing_here.domain.loaf import (
     buyable,
     daily_pay,
     days_until_payday,
+    format_buyable,
     format_clock,
     format_duration,
     minutes_for_price,
@@ -206,7 +207,7 @@ def board_payload(
         good = {
             "name": item.name,
             "price": f"{money_label(item.price, settings.unit, settings.unit)} / {item.unit_label}",
-            "buyable": _plain(count),
+            "buyable": format_buyable(count),
             "unit_label": item.unit_label,
             "frac": float(frac),
             "hint": f"已计 {whole} {item.unit_label} · 再计一份约 {_plain(minutes)} 分钟",

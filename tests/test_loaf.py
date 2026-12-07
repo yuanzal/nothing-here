@@ -12,6 +12,7 @@ from nothing_here.domain.loaf import (
     accrued,
     advance_watch,
     buyable,
+    format_buyable,
     commit_work_times,
     days_until_payday,
     cn_workday,
@@ -254,6 +255,12 @@ class BoardMathTests(unittest.TestCase):
         item = parse_good("x", "咖啡", "25", "杯", "CNY", True)
         assert item is not None
         self.assertEqual(buyable(Decimal("347.66"), item.price), Decimal("13.9064"))
+        self.assertEqual(format_buyable(Decimal("13.9064")), "13.91")
+        self.assertEqual(format_buyable(Decimal("0.5")), "0.5")
+        self.assertEqual(format_buyable(Decimal("0")), "0")
+        horch = buyable(Decimal("500"), Decimal("2800000"))
+        self.assertEqual(format_buyable(horch), "0.00017857")
+        self.assertNotEqual(format_buyable(horch), "0")
 
 
 class WorkCommitTests(unittest.TestCase):

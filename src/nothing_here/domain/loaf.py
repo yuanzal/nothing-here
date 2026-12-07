@@ -451,6 +451,22 @@ def buyable(amount: Decimal, price: Decimal) -> Decimal:
     return amount / price
 
 
+def format_buyable(count: Decimal) -> str:
+    """Cups of coffee keep two decimals; a Horch keeps enough digits to stay visible."""
+    if count <= 0:
+        return "0"
+    if count >= Decimal("0.01"):
+        quantized = count.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    else:
+        quantized = count.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
+        if quantized == 0:
+            return "<0.00000001"
+    text = format(quantized, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def minutes_for_price(settings: PaySettings, price: Decimal) -> Decimal:
     daily = daily_pay(settings)
     seconds = _payable_seconds(settings)
