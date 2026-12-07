@@ -150,6 +150,38 @@ class BookStoreTests(unittest.TestCase):
             self.assertEqual([book.book_id for book in again.list_books()], [second.book_id])
             again.close()
 
+    def test_extra_font_and_leading_levels_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "study.db"
+            store = Store(path)
+            store.save_state(
+                AppState(
+                    hidden=False,
+                    active_source="ielts",
+                    word=None,
+                    read_font="huge",
+                    read_leading="compact",
+                )
+            )
+            store.close()
+            again = Store(path)
+            self.assertEqual(again.load_state().read_font, "huge")
+            self.assertEqual(again.load_state().read_leading, "compact")
+            again.save_state(
+                AppState(
+                    hidden=False,
+                    active_source="ielts",
+                    word=None,
+                    read_font="tiny",
+                    read_leading="airy",
+                )
+            )
+            again.close()
+            third = Store(path)
+            self.assertEqual(third.load_state().read_font, "tiny")
+            self.assertEqual(third.load_state().read_leading, "airy")
+            third.close()
+
     def test_tiny_card_size_round_trips(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "study.db"

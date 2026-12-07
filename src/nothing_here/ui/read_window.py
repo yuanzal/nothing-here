@@ -26,8 +26,20 @@ READ_CARD_SIZE = {
     "medium": (320, 480),
     "large": (400, 640),
 }
-READ_FONT_PX = {"small": 14, "medium": 16, "large": 18}
-READ_LEADING = {"tight": 1.25, "medium": 1.5, "loose": 1.8}
+READ_FONT_PX = {
+    "tiny": 12,
+    "small": 14,
+    "medium": 16,
+    "large": 18,
+    "huge": 22,
+}
+READ_LEADING = {
+    "compact": 1.1,
+    "tight": 1.25,
+    "medium": 1.5,
+    "loose": 1.8,
+    "airy": 2.2,
+}
 
 
 _BUTTON_MOUSE = {

@@ -13,8 +13,20 @@ from nothing_here.ui.app_mark import app_icon
 from nothing_here.ui.skins import skins
 
 _CARD_LEVELS = (("large", "大"), ("medium", "中"), ("small", "小"), ("tiny", "极小"))
-_FONT_LEVELS = (("large", "大"), ("medium", "中"), ("small", "小"))
-_LEADING_LEVELS = (("loose", "大"), ("medium", "中"), ("tight", "小"))
+_FONT_LEVELS = (
+    ("huge", "极大"),
+    ("large", "大"),
+    ("medium", "中"),
+    ("small", "小"),
+    ("tiny", "极小"),
+)
+_LEADING_LEVELS = (
+    ("airy", "极大"),
+    ("loose", "大"),
+    ("medium", "中"),
+    ("tight", "小"),
+    ("compact", "极小"),
+)
 
 
 class Tray(QObject):

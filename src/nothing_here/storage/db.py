@@ -472,8 +472,10 @@ class Store:
             button_preset=buttons,
             read_origin=_origin(read_x, read_y),
             read_card=_choice(read_card, ("tiny", "small", "medium", "large"), "medium"),
-            read_font=_choice(read_font, ("small", "medium", "large"), "medium"),
-            read_leading=_choice(read_leading, ("tight", "medium", "loose"), "medium"),
+            read_font=_choice(read_font, ("tiny", "small", "medium", "large", "huge"), "medium"),
+            read_leading=_choice(
+                read_leading, ("compact", "tight", "medium", "loose", "airy"), "medium"
+            ),
             current_book=_slot(current_book),
             hide_hotkey=parse_hotkey(hide_hotkey) or DEFAULT_HIDE_HOTKEY,
         )
@@ -536,8 +538,10 @@ class Store:
                 read_x,
                 read_y,
                 _choice(state.read_card, ("tiny", "small", "medium", "large"), "medium"),
-                _choice(state.read_font, ("small", "medium", "large"), "medium"),
-                _choice(state.read_leading, ("tight", "medium", "loose"), "medium"),
+                _choice(state.read_font, ("tiny", "small", "medium", "large", "huge"), "medium"),
+                _choice(
+                    state.read_leading, ("compact", "tight", "medium", "loose", "airy"), "medium"
+                ),
                 state.current_book,
                 parse_hotkey(state.hide_hotkey) or DEFAULT_HIDE_HOTKEY,
             ),
