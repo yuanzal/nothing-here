@@ -21,3 +21,10 @@ class PageStartTests(unittest.TestCase):
         starts = page_starts(text, width=400, height=96, pixel_size=16, line_ratio=1.5)
         self.assertIn(heading, starts)
         self.assertEqual(starts[page_of(starts, heading)], heading)
+
+    def test_a_long_run_of_han_breaks_into_a_few_pages(self) -> None:
+        starts = page_starts("国" * 400, width=160, height=48, pixel_size=16, line_ratio=1.5)
+        self.assertEqual(starts[0], 0)
+        self.assertGreater(len(starts), 1)
+        self.assertLess(len(starts), 80)
+        self.assertTrue(all(left < right for left, right in zip(starts, starts[1:])))

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtGui import QFont, QTextLayout, QTextOption
+from PyQt6.QtGui import QFont, QFontMetrics, QTextLayout, QTextOption
 
 from nothing_here.domain.read import is_chapter_heading
 
@@ -143,7 +143,13 @@ def _heading_at(text: str, index: int) -> bool:
     return is_chapter_heading(raw)
 
 
+_CJK_ADVANCE: dict[tuple[str, int, int], int] = {}
+
+
 def _layout_paragraph(paragraph: str, width: int, font: QFont) -> list[tuple[int, int]]:
+    fast = _layout_cjk(paragraph, width, font)
+    if fast is not None:
+        return fast
     layout = QTextLayout(paragraph, font)
     option = QTextOption()
     option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
@@ -171,6 +177,33 @@ def _layout_paragraph(paragraph: str, width: int, font: QFont) -> list[tuple[int
     if not lines:
         return [(0, len(paragraph))]
     return lines
+
+
+def _layout_cjk(paragraph: str, width: int, font: QFont) -> list[tuple[int, int]] | None:
+    # 正文几乎都是全角字。按一个汉字的宽度折行，避免每段都建一次 QTextLayout。
+    if not paragraph:
+        return [(0, 0)]
+    cjk = sum(1 for char in paragraph if ord(char) > 127)
+    if cjk * 5 < len(paragraph) * 4:
+        return None
+    per_line = max(1, width // _cjk_advance(font))
+    lines: list[tuple[int, int]] = []
+    cursor = 0
+    length = len(paragraph)
+    while cursor < length:
+        end = min(length, cursor + per_line)
+        lines.append((cursor, end))
+        cursor = end
+    return lines
+
+
+def _cjk_advance(font: QFont) -> int:
+    key = (font.family(), font.pixelSize(), int(font.weight()))
+    cached = _CJK_ADVANCE.get(key)
+    if cached is None:
+        cached = max(1, QFontMetrics(font).horizontalAdvance("国"))
+        _CJK_ADVANCE[key] = cached
+    return cached
 
 
 def _font(

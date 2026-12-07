@@ -187,6 +187,7 @@ class App(QObject):
         self._offset = 0
         self._chapters: tuple[int, ...] = (0,)
         self._page_starts: tuple[int, ...] = (0,)
+        self._page_cache: dict[tuple, tuple[int, ...]] = {}
         self._read_layout_key: Optional[tuple] = None
         if self._current_book:
             self._load_open_book(self._current_book)
@@ -1839,6 +1840,18 @@ class App(QObject):
         self._render_read()
         return True
 
+    def _cached_pages(self, card: ReadWindow, pixel: int, ratio: float) -> tuple[int, ...]:
+        width, height = card.text_viewport()
+        key = (*self._read_layout_signature(), width, height)
+        cached = self._page_cache.get(key)
+        if cached is not None:
+            return cached
+        starts = card.measure_pages(self._book_text, pixel, ratio)
+        self._page_cache[key] = starts
+        if len(self._page_cache) > 6:
+            self._page_cache.pop(next(iter(self._page_cache)))
+        return starts
+
     def _render_read(self) -> None:
         if not isinstance(self._card, ReadWindow):
             return
@@ -1858,7 +1871,7 @@ class App(QObject):
             self._page_starts = (0,)
             card.show_empty(pixel, ratio)
         else:
-            self._page_starts = card.measure_pages(self._book_text, pixel, ratio)
+            self._page_starts = self._cached_pages(card, pixel, ratio)
             if self._book_text:
                 self._offset = max(0, min(self._offset, len(self._book_text)))
             card.show_page(self._book_text, self._page_starts, self._offset, pixel, ratio)
