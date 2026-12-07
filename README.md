@@ -2,6 +2,8 @@
   <img src="./assets/readme/hero.svg" width="100%" alt="Nothing Here：贴在 Windows 壁纸层的摸鱼卡片，具有无痕隐蔽的背单词与阅读功能，负责揽下你在工作中的一切摸鱼事务">
 </p>
 
+[English](README.en.md) · [中文](README.md)
+
 Nothing Here 是一个贴在壁纸层（或浮在窗口上）的轻量摸鱼卡片。任务栏托盘名称是 **Nothing Here**。同一时间只运行一个实例。
 
 现在可用的功能面是**单词**（含拼写测试）和**阅读**。托盘里的**考试**仍是预留入口。
@@ -24,7 +26,7 @@ Nothing Here 是一个贴在壁纸层（或浮在窗口上）的轻量摸鱼卡�
 | **摸鱼计时** | 薪条按工作时段累计今日工作薪资，看板另记卡片亮着的摸鱼时长 |
 | **隐藏热键** | Ctrl+Alt+S一键全部隐藏，也可以切换卡片单独隐藏状态 |
 | **账号** | 托盘登录后把单词与书推到云端副本；云同步用云端覆盖本机对应数据 |
-操作说明：[`使用教程.md`](使用教程.md)。术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准。官网与云端副本见 [`docs/official-site.md`](docs/official-site.md)。
+操作说明：[`docs/使用教程.md`](docs/使用教程.md)。术语以 [`docs/GLOSSARY.md`](docs/GLOSSARY.md) 为准。全部文档见 [`docs/README.md`](docs/README.md)。
 
 ## 环境
 
@@ -88,7 +90,7 @@ data/*.json        # 词库 JSON
 scripts/           # 词库构建、例句填充（离线；运行时不联网）
 ```
 
-规格：[`开发文档.md`](开发文档.md)、[`需求变更.md`](需求变更.md)、[`需求变更-第1阶段.md`](需求变更-第1阶段.md)、[`需求变更-第2阶段.md`](需求变更-第2阶段.md)、[`需求变更-第3阶段.md`](需求变更-第3阶段.md)、[`GLOSSARY.md`](GLOSSARY.md)。
+规格与各阶段增量见 [`docs/README.md`](docs/README.md)。
 
 ## 扩展性
 
@@ -207,7 +209,7 @@ class ExampleSource(Protocol):
 
 卡片（`CardWindow`）、桌面嵌入、热键、风格是**容器级**能力；单词抽卡、打分、拼写都写在「单词」这条链路里。**还没有**类似 `VocabSource` 的 `Surface` 注册表。预留的是产品与菜单口子，**不是**「实现一个类 + 注册一行就出新功能面」。
 
-若要真正加一面（以「考试」为例）：先在 `GLOSSARY.md` 和对应 `需求变更-*.md` 写清规格，再在 `domain/` 加纯规则、`storage` 加表、`ui` 加展示、`tray` 发出真实 `surface_id`，最后在 `app.py` 的 `choose_surface` / `_render` 分支。拼写属于单词面，不要占新的 `surface_id`。在出现稳定的 `Surface` 协议之前，**每加一面都要改 `app` + `tray` + `card`**。
+若要真正加一面（以「考试」为例）：先在 [`docs/GLOSSARY.md`](docs/GLOSSARY.md) 和 [`docs/需求变更/`](docs/需求变更/) 写清规格，再在 `domain/` 加纯规则、`storage` 加表、`ui` 加展示、`tray` 发出真实 `surface_id`，最后在 `app.py` 的 `choose_surface` / `_render` 分支。拼写属于单词面，不要占新的 `surface_id`。在出现稳定的 `Surface` 协议之前，**每加一面都要改 `app` + `tray` + `card`**。
 
 </details>
 
@@ -233,6 +235,6 @@ Tag 页上的 Source code zip 只是源码；安装包在 **Releases** 的 Asset
 
 ## 贡献与许可
 
-欢迎 Issue 与 PR。扩展词库或功能面前请对照 `GLOSSARY.md` 与变更文档，避免和单卡模型、已有术语冲突。
+欢迎 Issue 与 PR。扩展词库或功能面前请对照 [`docs/GLOSSARY.md`](docs/GLOSSARY.md) 与 [`docs/需求变更/`](docs/需求变更/)，避免和单卡模型、已有术语冲突。
 
 许可证：MIT。详见 [`LICENSE`](LICENSE)。第三方组件遵循各自协议。
