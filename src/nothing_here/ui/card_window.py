@@ -19,6 +19,7 @@ from nothing_here.domain.spell import SpellCell, cells_for
 from nothing_here.domain.weight import accuracy_percent
 from nothing_here.input.spell_keys import SpellKeyHook
 from nothing_here.paths import ui_asset
+from nothing_here.domain.chameleon import families, spell_px
 from nothing_here.ui.skins import Skin, skin_for
 from nothing_here.ui.style import LIGHT, CardPalette
 
@@ -167,6 +168,8 @@ class CardWindow(QWidget):
         self._scroll_offset = 0
         self._palette = LIGHT
         self._skin: Skin = skin_for("plain")
+        self._button_px = 13
+        self._button_family = "Microsoft YaHei"
         self._fade = 1.0
         self._sink = 0
         self._burning = False
@@ -347,6 +350,34 @@ class CardWindow(QWidget):
     def apply_skin(self, skin: Skin) -> None:
         self._skin = skin
         self.update()
+
+    def apply_metrics(self, px: int | None, category: str | None) -> None:
+        if px is None or category is None:
+            self._word.setFont(_px_font("Segoe UI", 22, bold=True))
+            self._phonetic.setFont(_px_font("Segoe UI", 13))
+            self._stats.setFont(_px_font("Microsoft YaHei", 12))
+            self._translation.setFont(_px_font("Microsoft YaHei", 14))
+            self._example.setFont(_px_font("Segoe UI", 14))
+            self._done.setFont(_px_font("Microsoft YaHei", 16))
+            self._invite.setFont(_px_font("Microsoft YaHei", 16))
+            self._button_px = 13
+            self._button_family = "Microsoft YaHei"
+            self._spell_grid.set_metrics("Segoe UI", 16)
+        else:
+            latin, cjk = families(category)
+            self._word.setFont(_face_font(latin, cjk, px, bold=True))
+            self._phonetic.setFont(_px_font("Segoe UI", px))
+            body = _face_font(latin, cjk, px, bold=False)
+            self._stats.setFont(body)
+            self._translation.setFont(body)
+            self._example.setFont(body)
+            self._done.setFont(body)
+            self._invite.setFont(body)
+            self._button_px = px
+            self._button_family = cjk
+            self._spell_grid.set_metrics(latin, spell_px(px))
+        self._paint_palette()
+        self._position_body()
 
     def set_layer_floating(self, floating: bool) -> None:
         self._layer.setText("回到桌面" if floating else "浮在窗口上")
@@ -611,10 +642,16 @@ class CardWindow(QWidget):
         self._stats.setStyleSheet(_text_style(palette.stats, fade))
         self._translation.setStyleSheet(_text_style(palette.translation, fade))
         self._example.setStyleSheet(_text_style(palette.example, fade))
-        known = _button_style(palette.known_bg, palette.button_fg, fade)
+        known = _button_style(
+            palette.known_bg, palette.button_fg, fade, self._button_family, self._button_px
+        )
         self._reveal.setStyleSheet(known)
         self._known.setStyleSheet(known)
-        self._unknown.setStyleSheet(_button_style(palette.unknown_bg, palette.button_fg, fade))
+        self._unknown.setStyleSheet(
+            _button_style(
+                palette.unknown_bg, palette.button_fg, fade, self._button_family, self._button_px
+            )
+        )
         self._layer.setStyleSheet(known)
         self._spell_end.setStyleSheet(known)
         self._spell_skip.setStyleSheet(known)
@@ -662,8 +699,12 @@ class CardWindow(QWidget):
 
 
 def _px_font(family: str, px: int, bold: bool = False) -> QFont:
-    font = QFont(family)
-    font.setFamilies([family, "Yu Gothic UI", "Microsoft YaHei", "Segoe UI"])
+    return _face_font(family, "Microsoft YaHei", px, bold)
+
+
+def _face_font(latin: str, cjk: str, px: int, bold: bool = False) -> QFont:
+    font = QFont(latin)
+    font.setFamilies([latin, cjk, "Yu Gothic UI", "Microsoft YaHei", "Segoe UI"])
     font.setPixelSize(px)
     if bold:
         font.setWeight(QFont.Weight.DemiBold)
@@ -697,6 +738,8 @@ class _SpellGrid(QWidget):
         self._values: list[str] = []
         self._cursor = 0
         self._ink = "#1C1C1C"
+        self._face = "Segoe UI"
+        self._px = 16
         self._border = "rgba(28, 28, 28, 160)"
         self._fill = "rgba(255, 255, 255, 210)"
         self._fill_active = "rgba(255, 255, 255, 235)"
@@ -735,6 +778,12 @@ class _SpellGrid(QWidget):
         margins = self._layout.contentsMargins()
         spacing = self._layout.spacing()
         return margins.top() + margins.bottom() + rows * CELL_SIZE + (rows - 1) * spacing
+
+    def set_metrics(self, family: str, px: int) -> None:
+        self._face = family
+        self._px = max(1, px)
+        if self._cells:
+            self._rebuild()
 
     def apply_palette(self, palette: CardPalette, fade: float) -> None:
         self._ink = _hex_rgba(palette.word, fade)
@@ -831,7 +880,7 @@ class _SpellGrid(QWidget):
             label = QLabel()
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             label.setFixedSize(CELL_SIZE, CELL_SIZE)
-            label.setFont(_px_font("Segoe UI", 16, bold=True))
+            label.setFont(_px_font(self._face, self._px, bold=True))
             if cell.fixed:
                 label.setText(cell.text if cell.text != " " else "·")
             else:
@@ -906,7 +955,13 @@ def _text_style(color: str, fade: float) -> str:
     return f"color: {_hex_rgba(color, fade)}; background: transparent;"
 
 
-def _button_style(background: tuple[int, int, int, int], foreground: str, fade: float) -> str:
+def _button_style(
+    background: tuple[int, int, int, int],
+    foreground: str,
+    fade: float,
+    family: str = "Microsoft YaHei",
+    px: int = 13,
+) -> str:
     fill = _tuple_rgba(background, fade)
     hover = _tuple_rgba(background, fade, boost=50)
     ink = _hex_rgba(foreground, fade)
@@ -917,8 +972,8 @@ def _button_style(background: tuple[int, int, int, int], foreground: str, fade: 
             border: none;
             border-radius: 6px;
             padding: 6px 0;
-            font-family: 'Microsoft YaHei';
-            font-size: 13px;
+            font-family: '{family}';
+            font-size: {max(1, px)}px;
         }}
         QPushButton:hover {{
             background: {hover};

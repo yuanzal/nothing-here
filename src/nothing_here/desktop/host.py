@@ -18,6 +18,7 @@ SWP_NOACTIVATE = 0x0010
 SWP_FRAMECHANGED = 0x0020
 SWP_SHOWWINDOW = 0x0040
 SW_HIDE = 0
+SW_SHOWNA = 8
 WM_SPAWN_WORKER = 0x052C
 HWND_TOP = 0
 HWND_TOPMOST = -1
@@ -232,6 +233,11 @@ class DesktopHost:
         widget.hide()
         hwnd = wintypes.HWND(int(widget.winId()))
         self._user32.ShowWindow(hwnd, SW_HIDE)
+
+    def reveal(self, widget: QWidget) -> None:
+        widget.show()
+        hwnd = wintypes.HWND(int(widget.winId()))
+        self._user32.ShowWindow(hwnd, SW_SHOWNA)
 
     def move(
         self,

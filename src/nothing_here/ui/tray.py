@@ -426,6 +426,12 @@ class Tray(QObject):
         del _checked
         text = QColorDialog.getColor(_text_seed(self._style_preset, self._text_color), None, "文字颜色")
         if not text.isValid():
+            self.set_style_state(
+                self._style_preset,
+                self._text_color,
+                self._fill_color,
+                self._fill_alpha,
+            )
             return
         # 底面保持透明。fill 只为了让已有的 custom 记录仍能通过校验。
         fill = (self._fill_color or "#000000").upper()

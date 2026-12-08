@@ -6,6 +6,7 @@ from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QLabel, QWidget
 
+from nothing_here.domain.chameleon import families
 from nothing_here.ui.skins import Skin, skin_for
 from nothing_here.ui.style import LIGHT, CardPalette
 
@@ -27,13 +28,27 @@ class WageStrip(QWidget):
         self._label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.apply_palette(LIGHT)
         self.apply_skin(self._look)
+        self.apply_metrics(None, None)
         self.apply_layer(False)
 
     def apply_skin(self, skin: Skin) -> None:
         self._look = skin
-        metrics = skin.strip_metrics
-        font = QFont("Microsoft YaHei")
-        font.setPixelSize(metrics.font_px)
+        self.update()
+
+    def apply_metrics(self, px: int | None, category: str | None) -> None:
+        self._apply_font(px, category)
+
+    def _apply_font(self, px: int | None, category: str | None) -> None:
+        metrics = self._look.strip_metrics
+        if px is None or category is None:
+            latin, cjk = "Microsoft YaHei", "Microsoft YaHei"
+            size = metrics.font_px
+        else:
+            latin, cjk = families(category)
+            size = px
+        font = QFont(latin)
+        font.setFamilies([latin, cjk, "Microsoft YaHei"])
+        font.setPixelSize(size)
         self._label.setFont(font)
         if self._line:
             self.set_line(self._line)

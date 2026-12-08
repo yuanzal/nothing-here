@@ -50,6 +50,20 @@ def palette_for(
 ) -> CardPalette:
     if preset == "dark":
         return DARK
+    if preset == "chameleon":
+        text = _normalize_hex(text_color) or LIGHT.word
+        buttons = DARK if button_preset == "dark" else LIGHT
+        return CardPalette(
+            fill=(0, 0, 0, 0),
+            word=text,
+            phonetic=text,
+            stats=text,
+            translation=text,
+            example=text,
+            button_fg=text,
+            known_bg=buttons.known_bg,
+            unknown_bg=buttons.unknown_bg,
+        )
     if preset != "custom":
         return LIGHT
     del fill_color, fill_alpha
